@@ -2,7 +2,7 @@ import os
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-DEFAULT_DB_PATH = BASE_DIR / "messwise.db"
+DEFAULT_DB_PATH = Path("/tmp/messwise.db") if os.getenv("VERCEL") else (BASE_DIR / "messwise.db")
 
 _raw_db_url = os.getenv("DATABASE_URL", f"sqlite:///{DEFAULT_DB_PATH}")
 if _raw_db_url.startswith("postgres://"):

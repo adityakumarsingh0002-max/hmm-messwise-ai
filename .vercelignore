@@ -1,0 +1,6 @@
+HM&M_EVIDENCE
+backend/.venv
+frontend/node_modules
+__pycache__
+*.db
+*.zip
