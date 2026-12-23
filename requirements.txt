@@ -1,0 +1,12 @@
+streamlit>=1.40.0
+fastapi
+uvicorn[standard]
+sqlalchemy
+psycopg2-binary
+pydantic
+pyjwt
+bcrypt
+pandas
+numpy
+scikit-learn
+python-multipart
