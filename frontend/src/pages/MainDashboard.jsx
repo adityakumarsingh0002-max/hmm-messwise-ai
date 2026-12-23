@@ -1,152 +1,95 @@
-import { useEffect, useState } from 'react';
-import {
-  AlertTriangle,
-  Brain,
-  CheckCircle2,
-  ClipboardList,
-  TrendingDown,
-  Users,
-  Utensils,
-} from 'lucide-react';
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Legend,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
-import { apiRequest } from '../api/client';
+import { Link } from 'react-router-dom';
+import useApi from '../lib/useApi';
+import Thali from '../components/Thali';
+import { ErrorNote, Key, Loading, PageHeader, Status } from '../components/ui';
+import { SESSIONS, cap, longDate, mealNow } from '../lib/format';
+
+const forecastLink = (d, s) => `/forecasting?date=${d}&meal=${s}`;
+
+function MealRow({ s, date, population }) {
+  const silent = Math.max(0, s.predicted_demand - s.declared_eating);
+  const pct = (n) => `${(n / population) * 100}%`;
+  const ready = s.recommended_preparation > 0;
+  return (
+    <li className="grid items-center gap-x-6 gap-y-3 border-b border-steel-200 py-5 last:border-0 last:pb-0 sm:grid-cols-[7rem_1fr_auto]">
+      <div className="flex items-baseline justify-between sm:block">
+        <h3 className="text-xl font-bold">{cap(s.session_code)}</h3>
+        <div className="text-sm text-ink-soft">{s.declarations_total} replied</div>
+      </div>
+      {ready ? (
+        <div className="flex items-center gap-4">
+          <span className="figure w-14 text-4xl">{s.approved_quantity ?? s.recommended_preparation}</span>
+          <div className="flex h-7 flex-1 overflow-hidden rounded-lg bg-steel-200" role="img" aria-label={`${s.declared_eating} replied and eating, ${silent} more expected, ${s.adaptive_buffer} spare`}>
+            <span className="bg-replied" style={{ width: pct(s.declared_eating) }} />
+            <span className="bg-silent" style={{ width: pct(silent) }} />
+            <span className="bg-spare" style={{ width: pct(s.adaptive_buffer) }} />
+          </div>
+        </div>
+      ) : <p className="text-ink-soft">No forecast yet for this meal.</p>}
+      <div className="flex justify-between gap-3 sm:min-w-[11.5rem] sm:justify-end">
+        {s.plan_status === 'not_approved'
+          ? <Link to={forecastLink(date, s.session_code)} className="btn-sun btn-sm">{ready ? 'Review and approve' : 'Run forecast'}</Link>
+          : <Status value={s.plan_status} />}
+      </div>
+    </li>
+  );
+}
 
 export default function MainDashboard() {
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const { data, error, loading, reload } = useApi('/api/manager/dashboard');
+  const menus = useApi('/api/student/menus');
+  if (error) return <ErrorNote onRetry={reload}>{error}</ErrorNote>;
+  if (loading || !data) return <Loading blocks={['h-14 max-w-md', 'h-72', 'h-96']} />;
 
-  useEffect(() => {
-    apiRequest('/api/manager/dashboard')
-      .then(setData)
-      .catch((e) => setError(e.message))
-      .finally(() => setLoading(false));
-  }, []);
-
-  if (loading) {
-    return <div className="py-12 text-center text-sm text-slate-500">Loading dashboard metrics...</div>;
-  }
-  if (error) {
-    return <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>;
-  }
-
-  const kpis = [
-    { label: 'Eligible Population', value: data.eligible_population, sub: 'Registered hostelers', icon: Users, color: 'text-slate-900' },
-    { label: "Today's Declarations", value: data.today_declarations, sub: `${data.avg_participation_pct}% avg coverage`, icon: ClipboardList, color: 'text-brand-700' },
-    { label: 'Predicted Demand (Today)', value: data.today_predicted_demand, sub: 'Coverage-adjusted total', icon: Brain, color: 'text-blue-700' },
-    { label: 'Recommended Prep (Today)', value: data.today_recommended_prep, sub: 'Includes adaptive buffer', icon: Utensils, color: 'text-brand-700' },
-    { label: 'Recent Surplus (7d)', value: data.recent_7d_surplus, sub: 'Servings remaining', icon: TrendingDown, color: 'text-amber-700' },
-    { label: 'Recent Shortage (7d)', value: data.recent_7d_shortage, sub: 'Unmet servings', icon: AlertTriangle, color: 'text-red-600' },
+  const from = SESSIONS.indexOf(mealNow());
+  const next = data.sessions.slice(from).find((s) => s.plan_status !== 'completed') || data.sessions[from];
+  const dishes = menus.data?.find((m) => m.meal_date === data.date && m.session_code === next.session_code)?.items.map((i) => i.item_name);
+  const cook = next.approved_quantity ?? next.recommended_preparation;
+  const silent = Math.max(0, next.predicted_demand - next.declared_eating);
+  const facts = [
+    ['Students in the hostel', data.eligible_population, null],
+    ['Replies today', data.today_declarations, null],
+    ['Left over, last 28 meals', data.recent_7d_surplus, 'text-waste'],
+    ['Short, last 28 meals', data.recent_7d_shortage, 'text-short'],
   ];
 
-  const chartData = data.sessions.map((s) => ({
-    session: s.session_code.toUpperCase(),
-    DeclaredEating: s.declared_eating,
-    PredictedDemand: s.predicted_demand,
-    RecommendedPrep: s.recommended_preparation,
-  }));
-
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Mess Manager Dashboard</h1>
-          <p className="text-sm text-slate-500">Operational summary for {data.date}</p>
-        </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700">
-          <CheckCircle2 className="h-3.5 w-3.5" /> AI Forecasting Active
-        </span>
-      </div>
+    <>
+      <PageHeader title={longDate(data.date)} />
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {kpis.map((k) => {
-          const Icon = k.icon;
-          return (
-            <div key={k.label} className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-medium text-slate-500">{k.label}</span>
-                <Icon className="h-4 w-4 text-slate-400" />
-              </div>
-              <div className={`mt-2 text-3xl font-bold ${k.color}`}>{k.value}</div>
-              <div className="mt-1 text-xs text-slate-500">{k.sub}</div>
-            </div>
-          );
-        })}
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 className="text-base font-semibold text-slate-900">
-            Today&apos;s Declared vs Predicted vs Recommended Prep
-          </h2>
-          <p className="mb-4 text-xs text-slate-500">
-            Shows how coverage-aware AI adjusts for non-declaring students plus adaptive buffer.
-          </p>
-          <div className="h-72">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={chartData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis dataKey="session" tick={{ fontSize: 12 }} />
-                <YAxis tick={{ fontSize: 12 }} />
-                <Tooltip />
-                <Legend />
-                <Bar dataKey="DeclaredEating" name="Declared Eating" fill="#94a3b8" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="PredictedDemand" name="Predicted Demand" fill="#2563eb" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="RecommendedPrep" name="Recommended Prep" fill="#16a34a" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+      <section className="relative overflow-hidden rounded-[2rem] bg-turmeric-400 p-6 sm:p-9">
+        <div className="relative z-10 max-w-xl">
+          <h2 className="text-2xl font-bold">{cap(next.session_code)} {next.plan_status === 'not_approved' ? 'needs a decision' : 'is planned'}</h2>
+          {cook ? (
+            <>
+              <div className="mt-4 flex items-end gap-4"><span className="figure text-[7.5rem] sm:text-[9.5rem]">{cook}</span><span className="pb-2 text-2xl font-bold leading-tight sm:pb-3">plates<br />to cook</span></div>
+              <p className="mt-4 text-lg">{next.declared_eating} said they’re eating, about {silent} more usually turn up, and {next.adaptive_buffer} are spare.</p>
+            </>
+          ) : <p className="mt-4 text-lg">There’s no forecast for this meal yet. Run one to get the kitchen its number.</p>}
+          <div className="mt-6 flex flex-wrap gap-2">
+            {next.plan_status === 'not_approved'
+              ? <Link to={forecastLink(data.date, next.session_code)} className="btn-primary">{cook ? 'Review and approve' : 'Run forecast'}</Link>
+              : <Link to="/kitchen" className="btn-primary">Open kitchen view</Link>}
           </div>
         </div>
+        {dishes && <Thali items={dishes} className="absolute -right-16 top-1/2 hidden w-[25rem] -translate-y-1/2 md:block xl:right-6" />}
+      </section>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 className="mb-4 text-base font-semibold text-slate-900">Upcoming Meal Sessions</h2>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-slate-200 text-xs uppercase text-slate-500">
-                  <th className="py-2">Meal</th>
-                  <th className="py-2">Coverage</th>
-                  <th className="py-2">Predicted</th>
-                  <th className="py-2">Prep (+Buf)</th>
-                  <th className="py-2">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {data.sessions.map((s) => (
-                  <tr key={s.session_code}>
-                    <td className="py-3 font-medium capitalize text-slate-900">{s.session_code}</td>
-                    <td className="py-3 text-slate-600">{s.participation_pct}%</td>
-                    <td className="py-3 font-semibold text-blue-700">{s.predicted_demand}</td>
-                    <td className="py-3 font-semibold text-brand-700">
-                      {s.recommended_preparation} <span className="text-xs font-normal text-slate-500">(+{s.adaptive_buffer})</span>
-                    </td>
-                    <td className="py-3">
-                      <span
-                        className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ${
-                          s.plan_status === 'approved' || s.plan_status === 'completed'
-                            ? 'bg-brand-100 text-brand-800'
-                            : 'bg-amber-100 text-amber-800'
-                        }`}
-                      >
-                        {s.plan_status.replace('_', ' ')}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      <dl className="my-8 grid grid-cols-2 gap-x-6 gap-y-6 px-1 lg:grid-cols-4">
+        {facts.map(([label, value, tone]) => (
+          <div key={label} className="flex flex-col-reverse justify-end border-l-4 border-steel-300 pl-4">
+            <dt className="mt-1.5 text-ink-soft">{label}</dt><dd className={`figure text-5xl ${tone || ''}`}>{value}</dd>
           </div>
+        ))}
+      </dl>
+
+      <section className="panel">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="panel-title">All of today’s meals</h2>
+          <Key items={[['#1c8049', 'Said yes'], ['#6d3580', 'Expected'], ['#2b62df', 'Spare']]} />
         </div>
-      </div>
-    </div>
+        <ul className="mt-2">{data.sessions.map((s) => <MealRow key={s.session_code} s={s} date={data.date} population={data.eligible_population} />)}</ul>
+      </section>
+    </>
   );
 }

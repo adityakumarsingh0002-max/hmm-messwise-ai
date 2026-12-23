@@ -1,202 +1,112 @@
-import { useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Activity, AlertCircle, ArrowLeft, Lock, Mail, User } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import Logo from '../components/Logo';
+import Thali from '../components/Thali';
+import { ErrorNote, Field, Segmented, SelectField, TextField } from '../components/ui';
+import { homeFor } from '../lib/format';
+
+const DEMO = {
+  student: ['student@messwise.edu', 'Student@123'],
+  manager: ['manager@messwise.edu', 'Manager@123'],
+  kitchen: ['kitchen@messwise.edu', 'Kitchen@123'],
+};
+const DINNER = ['Chapati & Plain Rice', 'Rajma Masala', 'Aloo Gobi', 'Gulab Jamun'];
 
 export default function AuthPage() {
-  const [searchParams] = useSearchParams();
-  const [mode, setMode] = useState(searchParams.get('mode') === 'register' ? 'register' : 'login');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [fullName, setFullName] = useState('');
-  const [hostelBlock, setHostelBlock] = useState('Block A');
+  const [params] = useSearchParams();
+  const [mode, setMode] = useState(params.get('mode') === 'register' ? 'register' : 'login');
+  const [form, setForm] = useState({ email: '', password: '', full_name: '', hostel_block: 'Block A' });
+  const [show, setShow] = useState(false);
   const [error, setError] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-
-  const { login, register } = useAuth();
+  const [busy, setBusy] = useState('');
+  const [slow, setSlow] = useState(false);
+  const { user, login, register } = useAuth();
   const navigate = useNavigate();
+  const started = useRef(false);
 
-  const redirectByRole = (role) => {
-    if (role === 'student') navigate('/student');
-    else if (role === 'kitchen') navigate('/kitchen');
-    else navigate('/dashboard');
-  };
+  useEffect(() => {
+    if (!busy) return setSlow(false);
+    const t = setTimeout(() => setSlow(true), 4000);
+    return () => clearTimeout(t);
+  }, [busy]);
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const run = async (label, action) => {
     setError('');
-    setSubmitting(true);
+    setBusy(label);
     try {
-      if (mode === 'login') {
-        const user = await login(email, password);
-        redirectByRole(user.role);
-      } else {
-        const user = await register({ email, password, full_name: fullName, hostel_block: hostelBlock });
-        redirectByRole(user.role);
-      }
-    } catch (err) {
-      setError(err.message || 'Authentication failed');
-    } finally {
-      setSubmitting(false);
+      const u = await action();
+      navigate(homeFor(u.role), { replace: true });
+    } catch (e) {
+      setError(e.message === 'Failed to fetch' ? 'Can’t reach the server. Check your connection and try again.' : e.message);
+      setBusy('');
     }
   };
+  const enter = (role) => run(role, () => login(...DEMO[role]));
 
-  const fillDemo = (demoEmail, demoPass) => {
-    setMode('login');
-    setEmail(demoEmail);
-    setPassword(demoPass);
-    setError('');
+  useEffect(() => {
+    const role = params.get('demo');
+    if (DEMO[role] && !started.current && !user) {
+      started.current = true;
+      enter(role);
+    }
+  }, []);
+
+  if (user && !busy) return <Navigate to={homeFor(user.role)} replace />;
+
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  const submit = (e) => {
+    e.preventDefault();
+    run('form', () => (mode === 'login' ? login(form.email, form.password) : register(form)));
   };
 
   return (
-    <div className="flex min-h-screen flex-col justify-center bg-slate-50 px-4 py-12 sm:px-6 lg:px-8">
-      <div className="mx-auto w-full max-w-md">
-        <Link to="/" className="mb-6 inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-900">
-          <ArrowLeft className="h-4 w-4" /> Back to Home
-        </Link>
+    <div className="grid min-h-screen grid-rows-[auto_1fr] bg-white lg:grid-rows-1 lg:grid-cols-[1fr_1.05fr]">
+      <aside className="relative flex flex-col justify-between overflow-hidden bg-turmeric-400 px-4 py-5 sm:px-6 lg:px-10 lg:py-8">
+        <Link to="/" className="z-10 flex min-h-[44px] items-center gap-2.5 self-start text-xl font-bold"><Logo />MessWise</Link>
+        <div className="absolute -right-24 top-[53%] hidden w-[118%] -translate-y-1/2 lg:block"><Thali items={DINNER} empty={busy !== ''} className="w-full" /></div>
+      </aside>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-600 text-white">
-              <Activity className="h-5 w-5" />
-            </div>
-            <div>
-              <h1 className="text-xl font-bold text-slate-900">MessWise AI</h1>
-              <p className="text-xs text-slate-500">Institutional Mess Portal</p>
-            </div>
-          </div>
+      <main className="flex px-4 py-5 lg:items-center lg:py-8 sm:px-6 lg:px-16">
+        <div className="mx-auto w-full max-w-md">
+          <Link to="/" className="btn -ml-4 text-ink-soft hover:text-ink"><ArrowLeft className="h-4 w-4" />Home</Link>
+          <h1 className="display mt-3 text-5xl">{mode === 'login' ? 'Sign in' : 'Join your mess'}</h1>
+          <Segmented label="Sign in or create an account" className="mt-7" value={mode} onChange={(m) => { setMode(m); setError(''); }} options={[{ value: 'login', label: 'Sign in' }, { value: 'register', label: 'New student' }]} />
 
-          <div className="mt-6 grid grid-cols-2 rounded-lg bg-slate-100 p-1">
-            <button
-              type="button"
-              onClick={() => { setMode('login'); setError(''); }}
-              className={`rounded-md py-2 text-sm font-semibold transition ${
-                mode === 'login' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
-              }`}
-            >
-              Sign In
-            </button>
-            <button
-              type="button"
-              onClick={() => { setMode('register'); setError(''); }}
-              className={`rounded-md py-2 text-sm font-semibold transition ${
-                mode === 'register' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
-              }`}
-            >
-              Student Register
-            </button>
-          </div>
-
-          {error && (
-            <div className="mt-4 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+          <form onSubmit={submit} className="mt-6 space-y-4">
+            {error && <ErrorNote>{error}</ErrorNote>}
+            {slow && <p role="status" className="rounded-2xl bg-turmeric-100 px-4 py-3">The server is waking up. This can take up to a minute the first time.</p>}
             {mode === 'register' && (
-              <>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700">Full Name</label>
-                  <div className="relative mt-1">
-                    <User className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-                    <input
-                      type="text"
-                      required
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      placeholder="e.g. Ananya Verma"
-                      className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm focus:border-brand-600 focus:outline-none"
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700">Hostel Block</label>
-                  <select
-                    value={hostelBlock}
-                    onChange={(e) => setHostelBlock(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-600 focus:outline-none"
-                  >
-                    <option>Block A</option>
-                    <option>Block B</option>
-                    <option>Block C</option>
-                    <option>Block D</option>
-                  </select>
-                </div>
-              </>
+              <div className="grid gap-4 sm:grid-cols-[1.6fr_1fr]">
+                <TextField label="Full name" required autoComplete="name" value={form.full_name} onChange={set('full_name')} />
+                <SelectField label="Hostel block" value={form.hostel_block} onChange={set('hostel_block')}>
+                  {['Block A', 'Block B', 'Block C', 'Block D'].map((b) => <option key={b}>{b}</option>)}
+                </SelectField>
+              </div>
             )}
-
-            <div>
-              <label className="block text-sm font-medium text-slate-700">Email Address</label>
-              <div className="relative mt-1">
-                <Mail className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@messwise.edu"
-                  className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm focus:border-brand-600 focus:outline-none"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-slate-700">Password</label>
-              <div className="relative mt-1">
-                <Lock className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm focus:border-brand-600 focus:outline-none"
-                />
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full rounded-lg bg-brand-600 py-2.5 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
-            >
-              {submitting ? 'Please wait...' : mode === 'login' ? 'Sign In' : 'Create Student Account'}
-            </button>
+            <TextField label="Email" type="email" required autoComplete="email" value={form.email} onChange={set('email')} placeholder="you@messwise.edu" />
+            <Field label="Password" hint={mode === 'register' ? 'At least 6 characters.' : undefined}>
+              {(id) => (
+                <div className="relative">
+                  <input id={id} className="input pr-12" type={show ? 'text' : 'password'} required minLength={6} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} value={form.password} onChange={set('password')} />
+                  <button type="button" onClick={() => setShow(!show)} aria-label={show ? 'Hide password' : 'Show password'} className="absolute right-0 top-0 grid h-[46px] w-12 place-items-center rounded-xl text-ink-soft hover:text-ink">{show ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}</button>
+                </div>
+              )}
+            </Field>
+            <button type="submit" disabled={!!busy} className="btn-primary min-h-[52px] w-full text-lg">{busy === 'form' ? 'Just a moment…' : mode === 'login' ? 'Sign in' : 'Create account'}</button>
           </form>
 
-          <div className="mt-6 border-t border-slate-200 pt-5">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-              Quick Demo Accounts (Click to Fill)
-            </p>
-            <div className="mt-2.5 grid grid-cols-3 gap-2">
-              <button
-                type="button"
-                onClick={() => fillDemo('student@messwise.edu', 'Student@123')}
-                className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 text-xs font-medium text-slate-700 hover:border-brand-500 hover:bg-brand-50"
-              >
-                Student
-              </button>
-              <button
-                type="button"
-                onClick={() => fillDemo('manager@messwise.edu', 'Manager@123')}
-                className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 text-xs font-medium text-slate-700 hover:border-brand-500 hover:bg-brand-50"
-              >
-                Manager
-              </button>
-              <button
-                type="button"
-                onClick={() => fillDemo('kitchen@messwise.edu', 'Kitchen@123')}
-                className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 text-xs font-medium text-slate-700 hover:border-brand-500 hover:bg-brand-50"
-              >
-                Kitchen
-              </button>
+          <div className="mt-9 border-t border-steel-200 pt-6">
+            <h2 className="font-semibold">Just looking? Open a demo account</h2>
+            <div className="mt-3 grid grid-cols-3 gap-2">
+              {Object.keys(DEMO).map((role) => (
+                <button key={role} type="button" disabled={!!busy} onClick={() => enter(role)} className="btn-sun px-2 capitalize">{busy === role ? 'Opening…' : role}</button>
+              ))}
             </div>
           </div>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

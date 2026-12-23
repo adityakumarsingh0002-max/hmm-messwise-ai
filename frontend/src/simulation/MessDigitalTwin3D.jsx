@@ -160,7 +160,7 @@ function MessObject({
             {/* Tabletop (natural laminate wood) */}
             <mesh position={[0, 0.76, 0]} castShadow receiveShadow>
               <boxGeometry args={[2.4, 0.08, 1.1]} />
-              <meshStandardMaterial color="#c9a87c" roughness={0.45} metalness={0.05} />
+              <meshStandardMaterial color="#d9a866" roughness={0.45} metalness={0.05} />
             </mesh>
             {/* Steel legs */}
             {[
@@ -171,7 +171,7 @@ function MessObject({
             ].map((p, idx) => (
               <mesh key={idx} position={p} castShadow>
                 <cylinderGeometry args={[0.04, 0.04, 0.76, 8]} />
-                <meshStandardMaterial color="#475569" metalness={0.7} roughness={0.3} />
+                <meshStandardMaterial color="#475569" metalness={0.3} roughness={0.4} />
               </mesh>
             ))}
             {/* 4 Chairs */}
@@ -201,7 +201,7 @@ function MessObject({
             {/* Stainless-steel serving counter */}
             <mesh position={[0, 0.5, 0]} castShadow receiveShadow>
               <boxGeometry args={[3.4, 1.0, 1.0]} />
-              <meshStandardMaterial color="#cbd5e1" metalness={0.75} roughness={0.25} />
+              <meshStandardMaterial color="#dfe3ea" metalness={0.3} roughness={0.35} />
             </mesh>
             {/* Bain-marie food trays */}
             {[-1.0, -0.35, 0.35, 1.0].map((x, idx) => (
@@ -223,13 +223,13 @@ function MessObject({
           <group>
             <mesh position={[0, 0.42, 0]} castShadow receiveShadow>
               <boxGeometry args={[2.0, 0.84, 1.1]} />
-              <meshStandardMaterial color="#94a3b8" metalness={0.7} roughness={0.3} />
+              <meshStandardMaterial color="#94a3b8" metalness={0.3} roughness={0.4} />
             </mesh>
             {/* Large Indian hostel cooking vessels (handi/degchi) */}
             {[-0.5, 0.5].map((x, idx) => (
               <mesh key={idx} position={[x, 1.04, 0]} castShadow>
                 <cylinderGeometry args={[0.36, 0.32, 0.4, 18]} />
-                <meshStandardMaterial color="#e2e8f0" metalness={0.85} roughness={0.2} />
+                <meshStandardMaterial color="#e2e8f0" metalness={0.3} roughness={0.3} />
               </mesh>
             ))}
             {/* Cooking active status light */}
@@ -248,7 +248,7 @@ function MessObject({
         return (
           <mesh position={[0, 0.46, 0]} castShadow receiveShadow>
             <boxGeometry args={[2.6, 0.92, 1.0]} />
-            <meshStandardMaterial color="#cbd5e1" metalness={0.7} roughness={0.3} />
+            <meshStandardMaterial color="#cbd5e1" metalness={0.3} roughness={0.4} />
           </mesh>
         );
 
@@ -288,7 +288,7 @@ function MessObject({
             {/* HX711 Load Cell Platform */}
             <mesh position={[0, 0.08, 0]} castShadow receiveShadow>
               <boxGeometry args={[1.5, 0.16, 1.2]} />
-              <meshStandardMaterial color="#334155" metalness={0.7} roughness={0.3} />
+              <meshStandardMaterial color="#334155" metalness={0.3} roughness={0.4} />
             </mesh>
             {/* Waste Bin */}
             <mesh position={[0, 0.65, 0]} castShadow>
@@ -304,7 +304,7 @@ function MessObject({
           <group>
             <mesh position={[0, 0.5, 0]} castShadow receiveShadow>
               <boxGeometry args={[1.6, 1.0, 2.8]} />
-              <meshStandardMaterial color="#cbd5e1" metalness={0.65} roughness={0.3} />
+              <meshStandardMaterial color="#cbd5e1" metalness={0.3} roughness={0.4} />
             </mesh>
             {/* PG Parcel Boxes */}
             <mesh position={[0, 1.15, -0.5]} castShadow>
@@ -396,7 +396,7 @@ function MessObject({
       {content}
       {isSelected && (
         <Html position={[0, 1.9, 0]} center>
-          <div className="whitespace-nowrap rounded bg-slate-900/90 px-2 py-0.5 text-[10px] font-semibold text-white shadow">
+          <div className="whitespace-nowrap rounded bg-ink px-2 py-0.5 text-xs font-semibold text-white shadow">
             {obj.label}
           </div>
         </Html>
@@ -455,10 +455,10 @@ function SceneContent({
 
   return (
     <>
-      <ambientLight intensity={0.65} />
+      <ambientLight intensity={1.7} />
       <directionalLight
         position={[12, 18, 10]}
-        intensity={1.1}
+        intensity={2.1}
         castShadow={!simState.lowPerfMode}
         shadow-mapSize-width={1024}
         shadow-mapSize-height={1024}
@@ -467,33 +467,41 @@ function SceneContent({
       {/* Tiled Hostel Mess Floor (26m x 18m) */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow onClick={() => onSelectObject(null)}>
         <planeGeometry args={[26, 18]} />
-        <meshStandardMaterial color="#e7e5e0" roughness={0.7} />
+        <meshStandardMaterial color="#efe6d2" roughness={0.7} />
       </mesh>
-      <gridHelper args={[26, 26, '#cbd5e1', '#d6d3cd']} position={[0, 0.01, 0]} />
+      <gridHelper args={[26, 26, '#dccfae', '#e6dcc3']} position={[0, 0.015, 0]} scale={[1, 1, 18 / 26]} />
 
       {/* Architectural Walls */}
       <mesh position={[0, 2.2, -9]} receiveShadow>
         <boxGeometry args={[26, 4.4, 0.3]} />
-        <meshStandardMaterial color="#f1f5f9" roughness={0.9} />
+        <meshStandardMaterial color="#fbfaf7" roughness={0.9} />
       </mesh>
       <mesh position={[13, 2.2, 0]} receiveShadow>
         <boxGeometry args={[0.3, 4.4, 18]} />
-        <meshStandardMaterial color="#e2e8f0" roughness={0.9} />
+        <meshStandardMaterial color="#fbfaf7" roughness={0.9} />
       </mesh>
       <mesh position={[-13, 2.2, -3]} receiveShadow>
         <boxGeometry args={[0.3, 4.4, 12]} />
-        <meshStandardMaterial color="#e2e8f0" roughness={0.9} />
+        <meshStandardMaterial color="#fbfaf7" roughness={0.9} />
       </mesh>
+
+      {/* Painted lower wall, the way hostel walls are */}
+      {[[[0, 0.75, -8.82], [26, 1.5, 0.06]], [[12.82, 0.75, 0], [0.06, 1.5, 18]], [[-12.82, 0.75, -3], [0.06, 1.5, 12]]].map(([pos, size]) => (
+        <mesh key={pos.join()} position={pos} receiveShadow>
+          <boxGeometry args={size} />
+          <meshStandardMaterial color="#ffc72e" roughness={0.8} />
+        </mesh>
+      ))}
 
       {/* Clickable Zone Highlight Pads with Spatial Labels */}
       {[
-        { id: 'dining', label: 'Dining Hall', pos: [-3.2, 0.02, 4.2], size: [8.5, 6.5], color: '#16a34a' },
-        { id: 'queue', label: 'Serving Counters', pos: [-1.2, 0.02, -1.5], size: [7.5, 3.0], color: '#2563eb' },
-        { id: 'kitchen', label: 'Kitchen Zone', pos: [-2.0, 0.02, -6.2], size: [9.5, 4.0], color: '#d97706' },
-        { id: 'storage', label: 'Storage (HC-SR04 / DHT22)', pos: [8.8, 0.02, -6.2], size: [6.0, 4.0], color: dhtAlert ? '#dc2626' : '#0d9488' },
-        { id: 'pg', label: 'PG Dispatch & Servo', pos: [8.5, 0.02, 0.8], size: [4.2, 4.2], color: '#7c3aed' },
-        { id: 'waste', label: 'Waste (HX711)', pos: [6.0, 0.02, 5.5], size: [3.2, 3.0], color: simState.waste.recordedWasteKg > 10 ? '#dc2626' : '#15803d' },
-        { id: 'entrance', label: 'IR Gate (A ↔ B)', pos: [-9.5, 0.02, 4.2], size: [3.0, 4.0], color: '#0284c7' },
+        { id: 'dining', label: 'Dining hall', pos: [-3.2, 0.02, 4.2], size: [8.5, 6.5], color: '#16a34a' },
+        { id: 'queue', label: 'Counters', pos: [-1.2, 0.02, -1.5], size: [7.5, 3.0], color: '#2563eb' },
+        { id: 'kitchen', label: 'Kitchen', pos: [-2.0, 0.02, -6.2], size: [9.5, 4.0], color: '#d97706' },
+        { id: 'storage', label: 'Store', pos: [8.8, 0.02, -6.2], size: [6.0, 4.0], color: dhtAlert ? '#dc2626' : '#0d9488' },
+        { id: 'pg', label: 'PG parcels', pos: [8.5, 0.02, 0.8], size: [4.2, 4.2], color: '#7c3aed' },
+        { id: 'waste', label: 'Waste', pos: [6.0, 0.02, 5.5], size: [3.2, 3.0], color: simState.waste.recordedWasteKg > 10 ? '#dc2626' : '#15803d' },
+        { id: 'entrance', label: 'Entrance', pos: [-9.5, 0.02, 4.2], size: [3.0, 4.0], color: '#0284c7' },
       ].map((z) => (
         <group key={z.id}>
           <mesh
@@ -518,10 +526,10 @@ function SceneContent({
                 e.stopPropagation();
                 onSelectZone(z.id);
               }}
-              className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide shadow-sm transition ${
+              className={`whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
                 simState.selectedZone === z.id
-                  ? 'bg-slate-900 text-white ring-1 ring-emerald-400'
-                  : 'bg-white/85 text-slate-700 hover:bg-slate-900 hover:text-white'
+                  ? 'bg-turmeric-400 text-ink'
+                  : 'bg-white text-ink hover:bg-turmeric-200'
               }`}
             >
               {z.label}
@@ -594,16 +602,16 @@ class WebGLErrorBoundary extends React.Component {
 
 export default function MessDigitalTwin3D(props) {
   const fallbackView = (
-    <div className="flex h-[460px] flex-col items-center justify-center rounded-xl border border-slate-200 bg-slate-900 p-6 text-center text-slate-200">
-      <div className="text-base font-bold">2D Fallback View (WebGL Unavailable or Low-Performance Mode)</div>
-      <p className="mt-1 max-w-md text-xs text-slate-400">
-        Occupancy: {props.simState.ir.occupancy} | Queue: {props.simState.crowd.queueLength} | Storage:{' '}
+    <div className="flex h-[420px] flex-col items-center justify-center rounded-panel bg-ink p-6 text-center text-white">
+      <div className="text-2xl font-bold">The 3D view is off</div>
+      <p className="mt-2 max-w-md text-white/75">
+        {props.simState.ir.occupancy} inside, {props.simState.crowd.queueLength} in line, store at{' '}
         {Math.round(
           ((props.simState.ultrasonic.containerHeightCm - props.simState.ultrasonic.measuredDistanceCm) /
             props.simState.ultrasonic.containerHeightCm) *
             100
         )}
-        % | Kitchen: {props.simState.kitchen.preparedPortions} portions
+        %, {props.simState.kitchen.preparedPortions} plates cooked. Everything still runs without it.
       </p>
     </div>
   );
@@ -614,18 +622,18 @@ export default function MessDigitalTwin3D(props) {
 
   return (
     <WebGLErrorBoundary fallback={fallbackView}>
-      <div className="relative h-[500px] w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-950">
+      <div className="relative isolate h-[420px] w-full overflow-hidden rounded-panel bg-ink sm:h-[540px]">
         <Canvas
           shadows
           dpr={[1, 1.5]}
-          camera={{ position: [14, 13, 15], fov: 45 }}
+          camera={{ position: [11, 13, 16], fov: 45 }}
           frameloop={props.simState.running || props.simState.mode === 'EDIT' ? 'always' : 'demand'}
         >
-          <color attach="background" args={['#0f172a']} />
+          <color attach="background" args={['#2a0f31']} />
           <SceneContent {...props} />
         </Canvas>
-        <div className="pointer-events-none absolute bottom-3 left-3 rounded-lg bg-slate-900/80 px-3 py-1.5 text-[11px] text-slate-200 backdrop-blur">
-          Mode: <strong>{props.simState.mode}</strong> · {props.agents.length} Representative Agents · Drag to orbit, scroll to zoom
+        <div className="pointer-events-none absolute bottom-3 left-3 rounded-lg bg-ink px-3 py-1.5 text-sm text-white">
+          Drag to turn, scroll to zoom, tap a label to see that area
         </div>
       </div>
     </WebGLErrorBoundary>

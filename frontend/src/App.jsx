@@ -2,38 +2,44 @@ import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import Layout from './components/Layout';
+import { Loading, ToastProvider } from './components/ui';
+import { homeFor } from './lib/format';
 import LandingPage from './pages/LandingPage';
 import AuthPage from './pages/AuthPage';
-import MainDashboard from './pages/MainDashboard';
-import StudentDeclarationPage from './pages/StudentDeclarationPage';
-import MenuManagementPage from './pages/MenuManagementPage';
-import ForecastingPage from './pages/ForecastingPage';
-import KitchenDashboardPage from './pages/KitchenDashboardPage';
-import InventoryIndentPage from './pages/InventoryIndentPage';
-import WasteTrackingPage from './pages/WasteTrackingPage';
-import AnalyticsPage from './pages/AnalyticsPage';
-import FeedbackAnnouncementsPage from './pages/FeedbackAnnouncementsPage';
-import UsersAuditPage from './pages/UsersAuditPage';
 
+const MainDashboard = lazy(() => import('./pages/MainDashboard'));
+const StudentDeclarationPage = lazy(() => import('./pages/StudentDeclarationPage'));
+const MenuManagementPage = lazy(() => import('./pages/MenuManagementPage'));
+const ForecastingPage = lazy(() => import('./pages/ForecastingPage'));
+const KitchenDashboardPage = lazy(() => import('./pages/KitchenDashboardPage'));
+const InventoryIndentPage = lazy(() => import('./pages/InventoryIndentPage'));
+const WasteTrackingPage = lazy(() => import('./pages/WasteTrackingPage'));
+const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage'));
+const FeedbackAnnouncementsPage = lazy(() => import('./pages/FeedbackAnnouncementsPage'));
+const UsersAuditPage = lazy(() => import('./pages/UsersAuditPage'));
 const SimulationCentrePage = lazy(() => import('./pages/SimulationCentrePage'));
 
 function ProtectedRoute({ allowedRoles, children }) {
   const { user, loading } = useAuth();
   if (loading) {
-    return <div className="flex min-h-screen items-center justify-center text-sm text-slate-500">Loading MessWise AI...</div>;
+    return <div className="mx-auto max-w-4xl p-6 pt-16"><Loading /></div>;
   }
   if (!user) {
     return <Navigate to="/auth" replace />;
   }
   if (allowedRoles && !allowedRoles.includes(user.role)) {
-    const fallback = user.role === 'student' ? '/student' : user.role === 'kitchen' ? '/kitchen' : '/dashboard';
-    return <Navigate to={fallback} replace />;
+    return <Navigate to={homeFor(user.role)} replace />;
   }
-  return <Layout>{children}</Layout>;
+  return (
+    <Layout>
+      <Suspense fallback={<Loading />}>{children}</Suspense>
+    </Layout>
+  );
 }
 
 export default function App() {
   return (
+    <ToastProvider>
     <AuthProvider>
       <BrowserRouter>
         <Routes>
@@ -108,9 +114,7 @@ export default function App() {
             path="/simulation"
             element={
               <ProtectedRoute allowedRoles={['manager', 'kitchen']}>
-                <Suspense fallback={<div className="py-12 text-center text-sm text-slate-500">Loading 3D Simulation Centre...</div>}>
-                  <SimulationCentrePage />
-                </Suspense>
+                <SimulationCentrePage />
               </ProtectedRoute>
             }
           />
@@ -134,5 +138,6 @@ export default function App() {
         </Routes>
       </BrowserRouter>
     </AuthProvider>
+    </ToastProvider>
   );
 }

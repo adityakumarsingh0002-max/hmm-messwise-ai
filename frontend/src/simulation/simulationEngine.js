@@ -9,14 +9,14 @@ export const COOKING_STAGES = [
 ];
 
 export const ZONE_INFO = {
-  entrance: { id: 'entrance', name: 'Entrance & IR Attendance Zone', desc: 'Bidirectional IR Sensor A & B gate counting aggregate entries and exits.' },
-  queue: { id: 'queue', name: 'Queue & Serving Lane', desc: 'Queue lane leading to stainless-steel serving counters with congestion monitoring.' },
-  dining: { id: 'dining', name: 'Main Dining Hall', desc: '6-seater hostel dining tables with representative student agents.' },
-  kitchen: { id: 'kitchen', name: 'Kitchen Cooking Zone', desc: 'Commercial gas stoves, vessels, prep counters, and 7-stage cooking workflow.' },
-  storage: { id: 'storage', name: 'Ingredient Storage Zone', desc: 'Rice, Dal, Oil & Vegetable containers with HC-SR04 ultrasonic and DHT22 sensors.' },
-  waste: { id: 'waste', name: 'Food Waste & Weighing Zone', desc: 'Waste collection bins mounted on HX711 load-cell platform with moisture monitoring.' },
-  pg: { id: 'pg', name: 'PG Distribution & Dispatch Zone', desc: 'Hostel vs PG parcel allocation, packaging counter, and SG90 portion servo.' },
-  iot: { id: 'iot', name: 'IoT & Manager Monitoring Station', desc: 'ESP32-KITCHEN-01 telemetry hub, sensor health, and alert console.' },
+  entrance: { id: 'entrance', name: 'Entrance', desc: 'Two IR sensors at the door count who comes in and who leaves.' },
+  queue: { id: 'queue', name: 'Serving counters', desc: 'The line and the steel serving counters.' },
+  dining: { id: 'dining', name: 'Dining hall', desc: 'Six-seater tables. Tap a student to change what they’re doing.' },
+  kitchen: { id: 'kitchen', name: 'Kitchen', desc: 'Gas stoves, vessels and the prep counter.' },
+  storage: { id: 'storage', name: 'Store', desc: 'Rice, dal and oil. An HC-SR04 sensor reads the level, a DHT22 reads heat and damp.' },
+  waste: { id: 'waste', name: 'Waste', desc: 'The bin sits on an HX711 scale that weighs what’s thrown away.' },
+  pg: { id: 'pg', name: 'PG parcels', desc: 'Parcels for PGs are portioned by an SG90 servo and sent out here.' },
+  iot: { id: 'iot', name: 'Sensor hub', desc: 'The ESP32 board that collects every sensor reading.' },
 };
 
 export const INITIAL_OBJECTS = [
@@ -82,18 +82,18 @@ export function createInitialAgents(count = 16) {
 }
 
 export const SCENARIOS = [
-  { id: 'A', name: 'Scenario A: Attendance Surge', desc: 'Sudden +45 walk-in surge triggers queue congestion and high counter utilization.' },
-  { id: 'B', name: 'Scenario B: Low Inventory', desc: 'HC-SR04 distance spikes as Rice & Dal containers drop below 15% threshold.' },
-  { id: 'C', name: 'Scenario C: Excessive Food Waste', desc: 'HX711 load cell records 14.5 kg food waste (>18% waste ratio).' },
-  { id: 'D', name: 'Scenario D: High Storage Temp', desc: 'DHT22 temperature climbs to 36.5°C in dry storage, triggering critical alert.' },
-  { id: 'E', name: 'Scenario E: High Humidity', desc: 'DHT22 relative humidity reaches 86%, risking grain spoilage.' },
-  { id: 'F', name: 'Scenario F: ESP32 Disconnection', desc: 'ESP32-KITCHEN-01 transitions to OFFLINE state; telemetry buffered.' },
-  { id: 'G', name: 'Scenario G: Faulty Sensor Reading', desc: 'Ultrasonic HC-SR04 reports out-of-range distance (999 cm).' },
-  { id: 'H', name: 'Scenario H: Servo Motor Failure', desc: 'SG90 portion dispenser stalls at 45° with hardware fault flag.' },
-  { id: 'I', name: 'Scenario I: Increased PG Demand', desc: 'PG parcel allocation jumps to 40 portions, testing hostel/PG split.' },
-  { id: 'J', name: 'Scenario J: Low Declaration Coverage', desc: 'Only 22% student declaration coverage; ML forecast bridges nonrespondents.' },
-  { id: 'K', name: 'Scenario K: Queue Congestion', desc: 'Arrival rate 12/min vs 1 active counter creates 18-student bottleneck.' },
-  { id: 'L', name: 'Scenario L: Plate Return Shortage', desc: '62 plates issued with only 14 returned, leaving low clean-plate reserve.' },
+  { id: 'A', name: 'Scenario A: Attendance Surge', desc: '45 extra students walk in and the line backs up.' },
+  { id: 'B', name: 'Scenario B: Low Inventory', desc: 'The rice and dal drums drop below 15%.' },
+  { id: 'C', name: 'Scenario C: Excessive Food Waste', desc: 'The scale reads 14.5 kg in the bin.' },
+  { id: 'D', name: 'Scenario D: High Storage Temp', desc: 'The dry store climbs to 36.5°C.' },
+  { id: 'E', name: 'Scenario E: High Humidity', desc: 'Humidity hits 86% and the grain could spoil.' },
+  { id: 'F', name: 'Scenario F: ESP32 Disconnection', desc: 'The kitchen sensor hub goes offline.' },
+  { id: 'G', name: 'Scenario G: Faulty Sensor Reading', desc: 'The store sensor sends an impossible reading.' },
+  { id: 'H', name: 'Scenario H: Servo Motor Failure', desc: 'The portion dispenser jams halfway.' },
+  { id: 'I', name: 'Scenario I: Increased PG Demand', desc: 'PG parcels jump to 40 and have to be split with the hostel.' },
+  { id: 'J', name: 'Scenario J: Low Declaration Coverage', desc: 'Only 22% of students reply, so the forecast fills the gap.' },
+  { id: 'K', name: 'Scenario K: Queue Congestion', desc: '12 students a minute arrive with one counter open.' },
+  { id: 'L', name: 'Scenario L: Plate Return Shortage', desc: '62 plates go out and only 14 come back.' },
 ];
 
 export function createInitialSimState() {
@@ -201,7 +201,7 @@ export function createInitialSimState() {
 
     alerts: [],
     eventLog: [
-      { id: 1, time: new Date().toLocaleTimeString(), source: 'SIMULATION', text: 'Smart Mess Simulation Suite initialized (Software Simulation Mode).' },
+      { id: 1, time: new Date().toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }), source: 'SIMULATION', text: 'The simulation started.' },
     ],
   };
 }

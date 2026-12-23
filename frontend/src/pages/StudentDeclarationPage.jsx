@@ -1,196 +1,124 @@
-import { useEffect, useState } from 'react';
-import { CheckCircle2, Clock, Lock, Utensils } from 'lucide-react';
+import { useState } from 'react';
+import { Lock } from 'lucide-react';
 import { apiRequest } from '../api/client';
+import useApi from '../lib/useApi';
+import Thali, { Tiffin } from '../components/Thali';
+import { Empty, ErrorNote, Loading, PageHeader, Tag, useToast } from '../components/ui';
+import { cap, closesIn, dayName, shortDate } from '../lib/format';
 
-export default function StudentDeclarationPage() {
-  const [menus, setMenus] = useState([]);
-  const [selectedDate, setSelectedDate] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [savingKey, setSavingKey] = useState('');
-  const [toast, setToast] = useState('');
-  const [error, setError] = useState('');
+const CHOICES = [
+  { id: 'onsite', label: 'Eating here', body: { intention: 'eating', dining_mode: 'onsite' }, done: 'You’re down to eat here' },
+  { id: 'takeaway', label: 'Takeaway', body: { intention: 'eating', dining_mode: 'takeaway' }, done: 'You’re down for a takeaway' },
+  { id: 'skipping', label: 'Skipping', body: { intention: 'skipping', dining_mode: 'onsite' }, done: 'You’re skipping this one' },
+];
+const choiceOf = (mine) => (!mine ? null : mine.intention === 'skipping' ? 'skipping' : mine.dining_mode);
 
-  const loadMenus = () => {
-    setLoading(true);
-    apiRequest('/api/student/menus')
-      .then((res) => {
-        setMenus(res);
-        if (res.length > 0 && !selectedDate) {
-          setSelectedDate(res[0].meal_date);
-        }
-      })
-      .catch((e) => setError(e.message))
-      .finally(() => setLoading(false));
-  };
-
-  useEffect(() => {
-    loadMenus();
-  }, []);
-
-  const dates = [...new Set(menus.map((m) => m.meal_date))];
-  const dayMenus = menus.filter((m) => m.meal_date === selectedDate);
-
-  const submitIntention = async (mealDate, sessionCode, intention, diningMode = 'onsite') => {
-    const key = `${mealDate}-${sessionCode}`;
-    setSavingKey(key);
-    setToast('');
-    setError('');
-    try {
-      await apiRequest('/api/student/intentions', {
-        method: 'POST',
-        body: JSON.stringify({
-          meal_date: mealDate,
-          session_code: sessionCode,
-          intention,
-          dining_mode: diningMode,
-        }),
-      });
-      setToast(`Saved: ${sessionCode.toUpperCase()} on ${mealDate} (${intention === 'eating' ? `Eating - ${diningMode}` : 'Skipping'})`);
-      loadMenus();
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setSavingKey('');
-    }
-  };
-
+function Meal({ menu, choice, saving, onChoose }) {
+  const dishes = menu.items.map((i) => i.item_name);
+  const picked = CHOICES.find((c) => c.id === choice);
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Student Meal Declaration</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Declarations are <strong>optional</strong>. Letting the kitchen know if you plan to eat or skip helps reduce food waste.
-          Your individual choices are private and never shown to other students.
-        </p>
+    <article className="flex flex-col rounded-[2rem] bg-white p-5 sm:p-7">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 className="text-3xl font-bold tracking-tight">{cap(menu.session_code)}</h2>
+          <p className="mt-1 flex items-center gap-1.5 text-ink-soft">{menu.is_locked && <Lock className="h-4 w-4" />}{menu.is_locked ? 'Replies are closed' : closesIn(menu.declaration_deadline)}</p>
+        </div>
+        {menu.menu_category !== 'regular' && <Tag tone="bg-turmeric-100 text-turmeric-800">{cap(menu.menu_category)}</Tag>}
       </div>
 
-      {toast && (
-        <div className="flex items-center gap-2 rounded-xl border border-brand-200 bg-brand-50 p-3.5 text-sm font-medium text-brand-800">
-          <CheckCircle2 className="h-4 w-4 shrink-0" />
-          <span>{toast}</span>
-        </div>
-      )}
-      {error && (
-        <div className="rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-700">{error}</div>
-      )}
+      <div className="my-5 grid flex-1 items-center gap-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <div className="mx-auto w-full max-w-[250px] sm:max-w-none">{choice === 'takeaway' ? <Tiffin items={dishes} /> : <Thali items={dishes} empty={choice === 'skipping'} />}</div>
+        <ul className={`space-y-2 transition-opacity ${choice === 'skipping' ? 'opacity-50' : ''}`}>
+          {menu.items.map((i) => (
+            <li key={i.id} className="flex items-baseline justify-between gap-3 leading-snug"><span className="font-medium">{i.item_name}</span><span className="shrink-0 text-sm text-ink-soft">{i.calories_approx} kcal</span></li>
+          ))}
+        </ul>
+      </div>
 
-      <div className="flex flex-wrap gap-2">
-        {dates.map((d) => (
-          <button
-            key={d}
-            onClick={() => setSelectedDate(d)}
-            className={`rounded-lg border px-3.5 py-2 text-sm font-medium transition ${
-              selectedDate === d
-                ? 'border-brand-600 bg-brand-600 text-white'
-                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-            }`}
-          >
-            {d}
+      <div role="radiogroup" aria-label={`${cap(menu.session_code)} reply`} className="grid grid-cols-3 gap-2">
+        {CHOICES.map((c) => (
+          <button key={c.id} type="button" role="radio" aria-checked={choice === c.id} disabled={menu.is_locked || saving} onClick={() => onChoose(menu, c)}
+            className={`btn min-h-[54px] px-1 ${choice === c.id ? 'bg-ink text-white disabled:opacity-100' : 'bg-steel-100 hover:bg-turmeric-200'}`}>
+            {c.label}
           </button>
         ))}
       </div>
+      <p className="mt-3 text-center text-sm text-ink-soft">{picked ? `${picked.done}.` : menu.is_locked ? 'You didn’t reply. You can still come and eat.' : 'No reply yet. That’s fine, it’s optional.'}</p>
+    </article>
+  );
+}
 
-      {loading ? (
-        <div className="py-12 text-center text-sm text-slate-500">Loading published menus...</div>
-      ) : dayMenus.length === 0 ? (
-        <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-          No published menus available for this date yet.
-        </div>
+export default function StudentDeclarationPage() {
+  const { data: menus, error, loading, reload } = useApi('/api/student/menus');
+  const [day, setDay] = useState('');
+  const [draft, setDraft] = useState({});
+  const [saving, setSaving] = useState('');
+  const toast = useToast();
+
+  if (error && !menus) return <ErrorNote onRetry={reload}>{error}</ErrorNote>;
+  if (loading && !menus) return <Loading blocks={['h-14 max-w-md', 'h-20', 'h-[480px]']} />;
+
+  const dates = [...new Set(menus.map((m) => m.meal_date))];
+  const active = dates.includes(day) ? day : dates[0];
+  const today = menus.filter((m) => m.meal_date === active);
+  const choiceFor = (m) => draft[m.id] ?? choiceOf(m.my_intention);
+  const post = (m, c) => apiRequest('/api/student/intentions', { method: 'POST', body: JSON.stringify({ meal_date: m.meal_date, session_code: m.session_code, ...c.body }) });
+
+  // Show the choice at once; put it back if the server refuses.
+  const save = async (list, c, message) => {
+    setSaving(list.length > 1 ? 'day' : list[0].id);
+    setDraft((d) => ({ ...d, ...Object.fromEntries(list.map((m) => [m.id, c.id])) }));
+    try {
+      for (const m of list) await post(m, c);
+      toast(message);
+    } catch (e) {
+      toast(e.message, 'bad');
+    }
+    await reload();
+    setDraft({});
+    setSaving('');
+  };
+  const open = today.filter((m) => !m.is_locked);
+
+  return (
+    <>
+      <PageHeader title="Are you eating?">Tell the kitchen and less food gets thrown away. Replying is optional, and other students never see your choice.</PageHeader>
+
+      {dates.length === 0 ? (
+        <div className="panel"><Empty title="No menus yet">The mess manager hasn’t published the next few days. Check back this evening.</Empty></div>
       ) : (
-        <div className="grid gap-5 md:grid-cols-2">
-          {dayMenus.map((m) => {
-            const key = `${m.meal_date}-${m.session_code}`;
-            const current = m.my_intention;
-            return (
-              <div key={m.id} className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-                <div>
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <Utensils className="h-4 w-4 text-brand-600" />
-                      <h2 className="text-lg font-bold capitalize text-slate-900">{m.session_code}</h2>
-                    </div>
-                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium capitalize text-slate-700">
-                      {m.menu_category}
-                    </span>
-                  </div>
+        <>
+          <div className="-mx-4 mb-5 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0" role="tablist" aria-label="Day">
+            {dates.map((d) => {
+              const meals = menus.filter((m) => m.meal_date === d);
+              const answered = meals.filter((m) => choiceFor(m)).length;
+              return (
+                <button key={d} role="tab" aria-selected={d === active} onClick={() => setDay(d)} className={`min-w-[8.5rem] shrink-0 rounded-2xl px-4 py-3 text-left transition-colors ${d === active ? 'bg-turmeric-400' : 'bg-white hover:bg-turmeric-100'}`}>
+                  <span className="block text-lg font-bold leading-tight">{dayName(d)}</span>
+                  <span className="mt-0.5 block text-sm">{shortDate(d)}</span>
+                  <span className="mt-2 flex gap-1" aria-label={`${answered} of ${meals.length} answered`}>
+                    {meals.map((m) => <i key={m.id} className={`h-2 flex-1 rounded-full ${choiceFor(m) ? 'bg-ink' : d === active ? 'bg-ink/20' : 'bg-steel-200'}`} />)}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
 
-                  <div className="mt-2 flex items-center gap-1.5 text-xs text-slate-500">
-                    {m.is_locked ? (
-                      <>
-                        <Lock className="h-3.5 w-3.5 text-amber-600" />
-                        <span className="font-medium text-amber-700">Declaration deadline passed</span>
-                      </>
-                    ) : (
-                      <>
-                        <Clock className="h-3.5 w-3.5" />
-                        <span>Cutoff: {new Date(m.declaration_deadline).toLocaleString()}</span>
-                      </>
-                    )}
-                  </div>
+          {open.length > 1 && (
+            <div className="mb-5 flex flex-wrap items-center gap-2">
+              <span className="mr-1 text-ink-soft">{open.length} meals still open:</span>
+              <button disabled={!!saving} onClick={() => save(open, CHOICES[0], `Eating here for ${open.length} meals`)} className="btn-sm btn bg-white hover:bg-turmeric-100">Eating all of them</button>
+              <button disabled={!!saving} onClick={() => save(open, CHOICES[2], `Skipping ${open.length} meals`)} className="btn-sm btn bg-white hover:bg-turmeric-100">Away, skip them all</button>
+            </div>
+          )}
 
-                  <ul className="mt-4 space-y-1.5 border-t border-slate-100 pt-3 text-sm text-slate-700">
-                    {m.items.map((it) => (
-                      <li key={it.id} className="flex items-center justify-between">
-                        <span>{it.item_name}</span>
-                        <span className="text-xs text-slate-400">{it.calories_approx} kcal</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div className="mt-5 border-t border-slate-100 pt-4">
-                  <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    Your Status:{' '}
-                    {current ? (
-                      <span className="text-brand-700">
-                        {current.intention === 'eating' ? `Eating (${current.dining_mode})` : 'Skipping'}
-                      </span>
-                    ) : (
-                      <span className="text-slate-400">Not declared (Optional)</span>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-2">
-                    <button
-                      disabled={m.is_locked || savingKey === key}
-                      onClick={() => submitIntention(m.meal_date, m.session_code, 'eating', 'onsite')}
-                      className={`rounded-lg border px-2 py-2 text-xs font-semibold transition disabled:opacity-50 ${
-                        current?.intention === 'eating' && current?.dining_mode === 'onsite'
-                          ? 'border-brand-600 bg-brand-600 text-white'
-                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-brand-50'
-                      }`}
-                    >
-                      Eat On-Site
-                    </button>
-                    <button
-                      disabled={m.is_locked || savingKey === key}
-                      onClick={() => submitIntention(m.meal_date, m.session_code, 'eating', 'takeaway')}
-                      className={`rounded-lg border px-2 py-2 text-xs font-semibold transition disabled:opacity-50 ${
-                        current?.intention === 'eating' && current?.dining_mode === 'takeaway'
-                          ? 'border-blue-600 bg-blue-600 text-white'
-                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-blue-50'
-                      }`}
-                    >
-                      Takeaway
-                    </button>
-                    <button
-                      disabled={m.is_locked || savingKey === key}
-                      onClick={() => submitIntention(m.meal_date, m.session_code, 'skipping', 'onsite')}
-                      className={`rounded-lg border px-2 py-2 text-xs font-semibold transition disabled:opacity-50 ${
-                        current?.intention === 'skipping'
-                          ? 'border-slate-700 bg-slate-700 text-white'
-                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
-                      }`}
-                    >
-                      Skipping
-                    </button>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+          <div className="grid gap-5 xl:grid-cols-2">
+            {today.map((m) => (
+              <Meal key={m.id} menu={m} choice={choiceFor(m)} saving={saving === m.id || saving === 'day'} onChoose={(menu, c) => save([menu], c, `${c.done} for ${menu.session_code}`)} />
+            ))}
+          </div>
+        </>
       )}
-    </div>
+    </>
   );
 }

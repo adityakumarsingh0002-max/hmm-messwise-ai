@@ -1,172 +1,157 @@
-import { useEffect, useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { Pencil, Trash2, X } from 'lucide-react';
 import { apiRequest } from '../api/client';
+import useApi from '../lib/useApi';
+import Thali from '../components/Thali';
+import { Empty, ErrorNote, Field, Loading, PageHeader, SelectField, SessionTabs, Tag, TextField, Toggle, useToast } from '../components/ui';
+import { SESSIONS, cap, dayName, isoDay, shortDate } from '../lib/format';
+
+const blank = () => ({ meal_date: isoDay(1), session_code: 'lunch', menu_category: 'regular', declaration_deadline: `${isoDay(1)}T10:00`, is_published: true, items: [] });
 
 export default function MenuManagementPage() {
-  const [menus, setMenus] = useState([]);
-  const [mealDate, setMealDate] = useState(new Date().toISOString().slice(0, 10));
-  const [sessionCode, setSessionCode] = useState('lunch');
-  const [category, setCategory] = useState('regular');
-  const [deadline, setDeadline] = useState(`${new Date().toISOString().slice(0, 10)}T10:00`);
-  const [isPublished, setIsPublished] = useState(true);
-  const [itemsText, setItemsText] = useState('Steamed Rice, Phulka, Dal Tadka, Paneer Masala');
-  const [message, setMessage] = useState('');
-  const [error, setError] = useState('');
+  const { data: menus, error, reload } = useApi('/api/manager/menus');
+  const [form, setForm] = useState(blank);
+  const [dish, setDish] = useState('');
+  const [problem, setProblem] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [removing, setRemoving] = useState(null);
+  const toast = useToast();
+  const set = (patch) => setForm((f) => ({ ...f, ...patch }));
 
-  const loadMenus = () => {
-    apiRequest('/api/manager/menus')
-      .then(setMenus)
-      .catch((e) => setError(e.message));
+  const withDish = () => {
+    const names = dish.split(',').map((s) => s.trim()).filter((s) => s.length > 1 && !form.items.some((i) => i.item_name.toLowerCase() === s.toLowerCase()));
+    return [...form.items, ...names.map((item_name) => ({ item_name, dietary_type: 'veg', calories_approx: 280 }))];
   };
+  const add = () => { set({ items: withDish() }); setDish(''); setProblem(''); };
+  const patchItem = (i, patch) => set({ items: form.items.map((x, k) => (k === i ? { ...x, ...patch } : x)) });
 
-  useEffect(() => {
-    loadMenus();
-  }, []);
-
-  const handleSave = async (e) => {
+  const save = async (e) => {
     e.preventDefault();
-    setMessage('');
-    setError('');
-    const items = itemsText
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean)
-      .map((name) => ({ item_name: name, dietary_type: 'veg', calories_approx: 280 }));
-
-    if (items.length === 0) {
-      setError('Please enter at least one menu item.');
-      return;
-    }
-
+    const items = withDish();
+    if (!items.length) return setProblem('Add at least one dish first.');
+    setBusy(true);
     try {
-      await apiRequest('/api/manager/menus', {
-        method: 'POST',
-        body: JSON.stringify({
-          meal_date: mealDate,
-          session_code: sessionCode,
-          menu_category: category,
-          declaration_deadline: deadline,
-          is_published: isPublished,
-          items,
-        }),
-      });
-      setMessage('Menu saved and updated.');
-      loadMenus();
+      await apiRequest('/api/manager/menus', { method: 'POST', body: JSON.stringify({ ...form, items: items.map((i) => ({ ...i, calories_approx: Number(i.calories_approx) || 0 })) }) });
+      toast(form.is_published ? `${cap(form.session_code)} menu published` : `${cap(form.session_code)} menu saved as a draft`);
+      setForm(blank());
+      setDish('');
+      reload();
     } catch (err) {
-      setError(err.message);
+      setProblem(err.message);
     }
+    setBusy(false);
   };
 
-  const handleDelete = async (id) => {
-    if (!window.confirm('Delete this menu?')) return;
-    try {
-      await apiRequest(`/api/manager/menus/${id}`, { method: 'DELETE' });
-      loadMenus();
-    } catch (err) {
-      setError(err.message);
-    }
+  const edit = (m) => {
+    setForm({
+      meal_date: m.meal_date, session_code: m.session_code, menu_category: m.menu_category, declaration_deadline: m.declaration_deadline.slice(0, 16), is_published: m.is_published,
+      items: m.items.map(({ item_name, dietary_type, calories_approx }) => ({ item_name, dietary_type, calories_approx })),
+    });
+    setProblem('');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+  const remove = async (m) => {
+    try {
+      await apiRequest(`/api/manager/menus/${m.id}`, { method: 'DELETE' });
+      toast(`${cap(m.session_code)} menu deleted`);
+      reload();
+    } catch (err) {
+      toast(err.message, 'bad');
+    }
+    setRemoving(null);
+  };
+
+  const existing = menus?.find((m) => m.meal_date === form.meal_date && m.session_code === form.session_code);
+  const byDay = Object.entries((menus || []).reduce((acc, m) => ({ ...acc, [m.meal_date]: [...(acc[m.meal_date] || []), m] }), {})).sort(([a], [b]) => a.localeCompare(b));
+  const upcoming = byDay.filter(([d]) => d >= isoDay());
+  const past = byDay.filter(([d]) => d < isoDay()).reverse();
+  const preview = withDish().map((i) => i.item_name);
+
+  const renderDay = ([d, list]) => (
+          <section key={d} className="panel grid gap-x-8 gap-y-3 lg:grid-cols-[9rem_1fr]">
+            <div><h3 className="text-xl font-bold leading-tight">{dayName(d)}</h3><div className="text-ink-soft">{shortDate(d)}</div></div>
+            <ul className="divide-y divide-steel-200">
+              {[...list].sort((a, b) => SESSIONS.indexOf(a.session_code) - SESSIONS.indexOf(b.session_code)).map((m) => (
+                <li key={m.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5 first:pt-0 last:pb-0">
+                  <Thali items={m.items.map((i) => i.item_name)} className="w-14 shrink-0" />
+                  <div className="min-w-[12rem] flex-1">
+                    <div className="flex items-center gap-2 font-bold">{cap(m.session_code)}{m.menu_category !== 'regular' && <Tag tone="bg-turmeric-100 text-turmeric-800">{cap(m.menu_category)}</Tag>}{!m.is_published && <Tag>Draft</Tag>}</div>
+                    <div className="text-ink-soft">{m.items.map((i) => i.item_name).join(', ')}</div>
+                  </div>
+                  {removing === m.id ? (
+                    <div className="flex gap-2"><button onClick={() => remove(m)} className="btn btn-sm bg-short text-white">Delete menu</button><button autoFocus onClick={() => setRemoving(null)} className="btn-quiet btn-sm">Keep</button></div>
+                  ) : (
+                    <div className="flex">
+                      <button onClick={() => edit(m)} aria-label={`Edit ${m.session_code} on ${shortDate(d)}`} className="grid h-11 w-11 place-items-center rounded-xl text-ink-soft hover:bg-steel-100 hover:text-ink"><Pencil className="h-[18px] w-[18px]" /></button>
+                      <button onClick={() => setRemoving(m.id)} aria-label={`Delete ${m.session_code} on ${shortDate(d)}`} className="grid h-11 w-11 place-items-center rounded-xl text-ink-soft hover:bg-[#fde5e2] hover:text-short"><Trash2 className="h-[18px] w-[18px]" /></button>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Menu Management</h1>
-        <p className="text-sm text-slate-500">Create, edit, publish, and set declaration deadlines for hostel meals.</p>
-      </div>
+    <>
+      <PageHeader title="Menus">Build a meal, choose when replies close, and publish it to students.</PageHeader>
 
-      {message && <div className="rounded-lg border border-brand-200 bg-brand-50 p-3 text-sm text-brand-800">{message}</div>}
-      {error && <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
-
-      <form onSubmit={handleSave} className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h2 className="mb-4 text-base font-semibold text-slate-900">Add / Update Meal Menu</h2>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div>
-            <label className="block text-xs font-medium text-slate-600">Date</label>
-            <input type="date" value={mealDate} onChange={(e) => setMealDate(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" required />
+      <form onSubmit={save} className="mb-8 grid overflow-hidden rounded-[2rem] bg-white lg:grid-cols-[1.5fr_1fr]">
+        <div className="space-y-5 p-5 sm:p-8">
+          {problem && <ErrorNote>{problem}</ErrorNote>}
+          <Field label="Meal"><SessionTabs value={form.session_code} onChange={(session_code) => set({ session_code })} /></Field>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <TextField label="Date" type="date" required value={form.meal_date} onChange={(e) => set({ meal_date: e.target.value, declaration_deadline: `${e.target.value}T${form.declaration_deadline.slice(11)}` })} />
+            <TextField label="Replies close" type="datetime-local" required value={form.declaration_deadline} onChange={(e) => set({ declaration_deadline: e.target.value })} />
+            <SelectField label="Type" value={form.menu_category} onChange={(e) => set({ menu_category: e.target.value })}>
+              {['regular', 'special', 'light', 'festive'].map((c) => <option key={c} value={c}>{cap(c)}</option>)}
+            </SelectField>
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-600">Session</label>
-            <select value={sessionCode} onChange={(e) => setSessionCode(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-              <option value="breakfast">Breakfast</option>
-              <option value="lunch">Lunch</option>
-              <option value="snacks">Snacks</option>
-              <option value="dinner">Dinner</option>
-            </select>
+            <Field label="Dishes" hint="Press Enter after each dish.">
+              {(id) => (
+                <div className="flex gap-2">
+                  <input id={id} className="input" value={dish} placeholder="Paneer butter masala" onChange={(e) => setDish(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} />
+                  <button type="button" onClick={add} disabled={dish.trim().length < 2} className="btn-quiet">Add</button>
+                </div>
+              )}
+            </Field>
+            {form.items.length > 0 && (
+              <ul className="mt-3 divide-y divide-steel-200">
+                {form.items.map((it, i) => (
+                  <li key={it.item_name} className="flex flex-wrap items-center gap-2 py-2">
+                    <span className="mr-auto min-w-[9rem] font-semibold">{it.item_name}</span>
+                    <select aria-label={`${it.item_name}: diet`} value={it.dietary_type} onChange={(e) => patchItem(i, { dietary_type: e.target.value })} className="input !min-h-[40px] !w-[8.2rem]"><option value="veg">Veg</option><option value="vegan">Vegan</option><option value="non_veg">Non-veg</option></select>
+                    <span className="flex items-center gap-1.5"><input aria-label={`${it.item_name}: calories`} type="number" min="0" max="3000" value={it.calories_approx} onChange={(e) => patchItem(i, { calories_approx: e.target.value })} className="input !min-h-[40px] !w-[5rem] text-right" /><span className="text-sm text-ink-soft">kcal</span></span>
+                    <button type="button" onClick={() => set({ items: form.items.filter((_, k) => k !== i) })} aria-label={`Remove ${it.item_name}`} className="grid h-10 w-10 place-items-center rounded-lg text-ink-soft hover:bg-steel-100 hover:text-ink"><X className="h-5 w-5" /></button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600">Category</label>
-            <select value={category} onChange={(e) => setCategory(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-              <option value="regular">Regular</option>
-              <option value="special">Special</option>
-              <option value="light">Light</option>
-              <option value="festive">Festive</option>
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600">Declaration Deadline</label>
-            <input type="datetime-local" value={deadline} onChange={(e) => setDeadline(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" required />
+          {existing && <p className="rounded-xl bg-turmeric-100 px-4 py-3">There’s already a {form.session_code} menu for this date. Saving replaces it.</p>}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Toggle label="Show to students" checked={form.is_published} onChange={(is_published) => set({ is_published })} />
+            <button disabled={busy} className="btn-primary min-h-[50px] px-6">{busy ? 'Saving…' : form.is_published ? 'Publish menu' : 'Save draft'}</button>
           </div>
         </div>
-
-        <div className="mt-4">
-          <label className="block text-xs font-medium text-slate-600">Menu Items (comma-separated)</label>
-          <input
-            type="text"
-            value={itemsText}
-            onChange={(e) => setItemsText(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            required
-          />
-        </div>
-
-        <div className="mt-4 flex items-center justify-between">
-          <label className="inline-flex items-center gap-2 text-sm text-slate-700">
-            <input type="checkbox" checked={isPublished} onChange={(e) => setIsPublished(e.target.checked)} className="rounded text-brand-600" />
-            Publish immediately to students
-          </label>
-          <button type="submit" className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">
-            <Plus className="h-4 w-4" /> Save Menu
-          </button>
+        <div className="flex flex-col items-center justify-center bg-turmeric-400 p-8">
+          <Thali items={preview.length ? preview : ['Rice']} empty={!preview.length} className="w-full max-w-[21rem]" />
+          <p className="mt-5 text-center font-semibold">{preview.length ? 'What students will see' : 'Add dishes to fill the plate'}</p>
         </div>
       </form>
 
-      <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h2 className="mb-4 text-base font-semibold text-slate-900">Configured Menus</h2>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-slate-200 text-xs uppercase text-slate-500">
-                <th className="py-2">Date</th>
-                <th className="py-2">Session</th>
-                <th className="py-2">Category</th>
-                <th className="py-2">Items</th>
-                <th className="py-2">Status</th>
-                <th className="py-2">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {menus.map((m) => (
-                <tr key={m.id}>
-                  <td className="py-2.5 font-medium">{m.meal_date}</td>
-                  <td className="py-2.5 capitalize">{m.session_code}</td>
-                  <td className="py-2.5 capitalize">{m.menu_category}</td>
-                  <td className="py-2.5 text-slate-600">{m.items.map((i) => i.item_name).join(', ')}</td>
-                  <td className="py-2.5">
-                    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${m.is_published ? 'bg-brand-100 text-brand-800' : 'bg-slate-100 text-slate-600'}`}>
-                      {m.is_published ? 'Published' : 'Draft'}
-                    </span>
-                  </td>
-                  <td className="py-2.5">
-                    <button onClick={() => handleDelete(m.id)} className="text-red-600 hover:text-red-800" title="Delete menu">
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
+      <h2 className="mb-4 text-2xl font-bold tracking-tight">Planned menus</h2>
+      {error && !menus && <ErrorNote onRetry={reload}>{error}</ErrorNote>}
+      {!menus && !error && <Loading blocks={['h-48', 'h-48']} />}
+      {menus?.length === 0 && <div className="panel"><Empty title="Nothing planned">Your first menu will show up here.</Empty></div>}
+      <div className="space-y-4">{upcoming.map(renderDay)}</div>
+      {past.length > 0 && (
+        <details className="mt-6">
+          <summary className="min-h-[44px] text-lg font-bold">Past menus</summary>
+          <div className="mt-2 space-y-4">{past.map(renderDay)}</div>
+        </details>
+      )}
+    </>
   );
 }

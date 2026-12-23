@@ -6,7 +6,7 @@
 
 ## 1. Architecture & Technology Stack
 
-- **Frontend:** React 18, Vite, Tailwind CSS, Lucide Icons, Recharts
+- **Frontend:** React 18, Vite, Tailwind CSS, Lucide Icons, Recharts, React Three Fiber, Anek Latin (self-hosted)
 - **Backend:** Python 3.11+, FastAPI, SQLAlchemy, Pydantic, PyJWT, Bcrypt
 - **Machine Learning:** Pandas, NumPy, Scikit-learn (`LinearRegression`, `RandomForestRegressor`, `GradientBoostingRegressor` + Historical 14-day Rolling Baseline)
 - **Database:**
@@ -50,7 +50,12 @@ messwise-ai/
     └── src/
         ├── api/client.js        # Authenticated fetch & CSV download helper
         ├── context/AuthContext.jsx
-        ├── components/Layout.jsx
+        ├── components/
+        │   ├── ui.jsx           # Shared controls: buttons, fields, tabs, toasts, chart parts
+        │   ├── Thali.jsx        # Draws a meal (or a tiffin) from its menu item names
+        │   ├── PlateHall.jsx    # One plate per student, coloured by reply and forecast
+        │   └── Layout.jsx       # Sidebar, phone tab bar, sign out
+        ├── lib/                 # Local-time dates, labels, data loading hook
         └── pages/               # All 14 application pages
 ```
 
