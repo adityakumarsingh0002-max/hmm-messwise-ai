@@ -1,0 +1,13 @@
+fastapi
+uvicorn[standard]
+sqlalchemy
+psycopg2-binary
+pydantic
+pyjwt
+bcrypt
+pandas
+numpy
+scikit-learn
+pytest
+httpx
+python-multipart
