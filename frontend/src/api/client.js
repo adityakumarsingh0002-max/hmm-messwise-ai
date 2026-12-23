@@ -1,4 +1,4 @@
-const API_BASE = import.meta.env.VITE_API_URL || '';
+const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
 
 export function getToken() {
   return localStorage.getItem('messwise_token');
@@ -38,7 +38,7 @@ export async function apiRequest(path, options = {}) {
         message = text.slice(0, 160);
       }
     } else if (res.status >= 500) {
-      message = 'Cannot reach the backend API on port 8000. Please start the FastAPI backend server.';
+      message = 'Cannot reach the backend API. Please try again in a moment.';
     }
     throw new Error(message);
   }
