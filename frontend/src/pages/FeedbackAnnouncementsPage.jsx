@@ -1,188 +1,105 @@
-import { useEffect, useState } from 'react';
-import { Megaphone, Star } from 'lucide-react';
+import { useState } from 'react';
 import { apiRequest } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import useApi from '../lib/useApi';
+import { Empty, ErrorNote, Field, Loading, PageHeader, Segmented, SessionTabs, Tag, TextField, useToast } from '../components/ui';
+import { isoDay, mealNow, stamp } from '../lib/format';
+
+const WORDS = ['Bad', 'Poor', 'Okay', 'Good', 'Great'];
+
+function Rating({ label, value, onChange }) {
+  return (
+    <div role="radiogroup" aria-label={label}>
+      <div className="mb-1.5 flex justify-between"><span className="font-semibold">{label}</span><span className="text-ink-soft">{value ? WORDS[value - 1] : 'Not rated'}</span></div>
+      <div className="grid grid-cols-5 gap-1.5">
+        {WORDS.map((w, i) => <button key={w} type="button" role="radio" aria-checked={value === i + 1} aria-label={`${i + 1}, ${w}`} onClick={() => onChange(i + 1)} className={`min-h-[46px] rounded-lg text-lg font-bold transition-colors ${i < value ? 'bg-turmeric-400' : 'bg-steel-100 hover:bg-turmeric-100'}`}>{i + 1}</button>)}
+      </div>
+    </div>
+  );
+}
+
+function RateMeal() {
+  const blank = { quality_rating: 0, quantity_rating: 0, menu_rating: 0 };
+  const [meal, setMeal] = useState({ meal_date: isoDay(), session_code: mealNow() });
+  const [r, setR] = useState(blank);
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  const ready = r.quality_rating && r.quantity_rating && r.menu_rating;
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await apiRequest('/api/student/feedback', { method: 'POST', body: JSON.stringify({ ...meal, ...r }) });
+      toast('Rating sent. Thank you.');
+      setR(blank);
+    } catch (err) {
+      toast(err.message, 'bad');
+    }
+    setBusy(false);
+  };
+  return (
+    <form onSubmit={submit} className="panel space-y-5">
+      <div><h2 className="panel-title">Rate a meal</h2><p className="mt-1 text-ink-soft">Only the average is kept. Nobody sees who rated what.</p></div>
+      <TextField label="Date" type="date" max={isoDay()} required value={meal.meal_date} onChange={(e) => setMeal({ ...meal, meal_date: e.target.value })} />
+      <SessionTabs value={meal.session_code} onChange={(session_code) => setMeal({ ...meal, session_code })} />
+      <Rating label="Taste and quality" value={r.quality_rating} onChange={(v) => setR({ ...r, quality_rating: v })} />
+      <Rating label="Was there enough?" value={r.quantity_rating} onChange={(v) => setR({ ...r, quantity_rating: v })} />
+      <Rating label="Choice of dishes" value={r.menu_rating} onChange={(v) => setR({ ...r, menu_rating: v })} />
+      <button disabled={!ready || busy} className="btn-primary min-h-[50px] w-full">{ready ? 'Send rating' : 'Rate all three to send'}</button>
+    </form>
+  );
+}
+
+function PostNotice({ onPosted }) {
+  const blank = { title: '', message: '', priority: 'normal' };
+  const [form, setForm] = useState(blank);
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await apiRequest('/api/manager/announcements', { method: 'POST', body: JSON.stringify(form) });
+      toast('Notice posted');
+      setForm(blank);
+      onPosted();
+    } catch (err) {
+      toast(err.message, 'bad');
+    }
+    setBusy(false);
+  };
+  return (
+    <form onSubmit={submit} className="panel space-y-4">
+      <h2 className="panel-title">Post a notice</h2>
+      <TextField label="Title" required minLength={3} maxLength={160} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+      <Field label="Message">{(id) => <textarea id={id} className="input" rows={4} required minLength={5} maxLength={1000} value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} />}</Field>
+      <Segmented label="Priority" value={form.priority} onChange={(priority) => setForm({ ...form, priority })} options={[{ value: 'normal', label: 'Normal' }, { value: 'important', label: 'Important' }, { value: 'urgent', label: 'Urgent' }]} />
+      <button disabled={busy} className="btn-primary w-full">Post notice</button>
+    </form>
+  );
+}
 
 export default function FeedbackAnnouncementsPage() {
   const { user } = useAuth();
-  const [announcements, setAnnouncements] = useState([]);
-  const [title, setTitle] = useState('');
-  const [msgText, setMsgText] = useState('');
-  const [priority, setPriority] = useState('normal');
-
-  const [mealDate, setMealDate] = useState(new Date().toISOString().slice(0, 10));
-  const [sessionCode, setSessionCode] = useState('lunch');
-  const [quality, setQuality] = useState(4);
-  const [quantity, setQuantity] = useState(4);
-  const [menuRating, setMenuRating] = useState(4);
-
-  const [toast, setToast] = useState('');
-  const [error, setError] = useState('');
-
-  const loadAnnouncements = () => {
-    apiRequest('/api/student/announcements')
-      .then(setAnnouncements)
-      .catch((e) => setError(e.message));
-  };
-
-  useEffect(() => {
-    loadAnnouncements();
-  }, []);
-
-  const submitFeedback = async (e) => {
-    e.preventDefault();
-    setToast('');
-    setError('');
-    try {
-      const res = await apiRequest('/api/student/feedback', {
-        method: 'POST',
-        body: JSON.stringify({
-          meal_date: mealDate,
-          session_code: sessionCode,
-          quality_rating: Number(quality),
-          quantity_rating: Number(quantity),
-          menu_rating: Number(menuRating),
-        }),
-      });
-      setToast(res.message);
-    } catch (err) {
-      setError(err.message);
-    }
-  };
-
-  const publishAnnouncement = async (e) => {
-    e.preventDefault();
-    setToast('');
-    setError('');
-    try {
-      await apiRequest('/api/manager/announcements', {
-        method: 'POST',
-        body: JSON.stringify({ title, message: msgText, priority }),
-      });
-      setTitle('');
-      setMsgText('');
-      setToast('Announcement published.');
-      loadAnnouncements();
-    } catch (err) {
-      setError(err.message);
-    }
-  };
-
+  const { data, error, reload } = useApi('/api/student/announcements');
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Feedback &amp; Announcements</h1>
-        <p className="text-sm text-slate-500">Institutional mess notices and aggregate-only meal quality feedback.</p>
-      </div>
-
-      {toast && <div className="rounded-lg border border-brand-200 bg-brand-50 p-3 text-sm text-brand-800">{toast}</div>}
-      {error && <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        <div className="space-y-4">
-          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h2 className="mb-4 flex items-center gap-2 text-base font-semibold text-slate-900">
-              <Megaphone className="h-4 w-4 text-brand-600" /> Mess Announcements
-            </h2>
-            <div className="space-y-3">
-              {announcements.map((a) => (
-                <div key={a.id} className="rounded-lg border border-slate-100 bg-slate-50 p-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="font-semibold text-slate-900">{a.title}</h3>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase ${
-                        a.priority === 'urgent'
-                          ? 'bg-red-100 text-red-700'
-                          : a.priority === 'important'
-                          ? 'bg-amber-100 text-amber-800'
-                          : 'bg-slate-200 text-slate-700'
-                      }`}
-                    >
-                      {a.priority}
-                    </span>
-                  </div>
-                  <p className="mt-1.5 text-sm text-slate-600">{a.message}</p>
-                  <div className="mt-2 text-xs text-slate-400">{new Date(a.published_at).toLocaleString()}</div>
-                </div>
-              ))}
-            </div>
-          </div>
+    <>
+      <PageHeader title="Notices">News from the mess{user.role === 'kitchen' ? '.' : ', and a place to say how the food was.'}</PageHeader>
+      <div className={`grid items-start gap-6 ${user.role === 'kitchen' ? '' : 'lg:grid-cols-[1fr_24rem]'}`}>
+        <div className="space-y-3">
+          {error && !data && <ErrorNote onRetry={reload}>{error}</ErrorNote>}
+          {!data && !error && <Loading blocks={['h-32', 'h-32']} />}
+          {data?.length === 0 && <div className="panel"><Empty title="No notices">Anything the mess posts will show up here.</Empty></div>}
+          {data?.map((a) => (
+            <article key={a.id} className={`rounded-panel p-5 sm:p-6 ${a.priority === 'urgent' ? 'bg-short text-white' : a.priority === 'important' ? 'bg-turmeric-400' : 'bg-white'}`}>
+              <div className="flex flex-wrap items-start justify-between gap-2"><h2 className="max-w-xl text-2xl font-bold leading-tight tracking-tight">{a.title}</h2>{a.priority !== 'normal' && <Tag tone={a.priority === 'urgent' ? 'bg-white text-short' : 'bg-ink text-white'}>{a.priority === 'urgent' ? 'Urgent' : 'Important'}</Tag>}</div>
+              <p className="mt-2 max-w-2xl text-lg">{a.message}</p>
+              <time className="mt-3 block text-sm opacity-80">{stamp(a.published_at)}</time>
+            </article>
+          ))}
         </div>
-
-        <div className="space-y-6">
-          {(user?.role === 'student' || user?.role === 'manager') && (
-            <form onSubmit={submitFeedback} className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-              <h2 className="mb-3 flex items-center gap-2 text-base font-semibold text-slate-900">
-                <Star className="h-4 w-4 text-amber-500" /> Submit Meal Feedback (Anonymous Aggregate)
-              </h2>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-medium text-slate-600">Meal Date</label>
-                  <input type="date" value={mealDate} onChange={(e) => setMealDate(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600">Session</label>
-                  <select value={sessionCode} onChange={(e) => setSessionCode(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-                    <option value="breakfast">Breakfast</option>
-                    <option value="lunch">Lunch</option>
-                    <option value="snacks">Snacks</option>
-                    <option value="dinner">Dinner</option>
-                  </select>
-                </div>
-              </div>
-              <div className="mt-4 grid grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-600">Quality (1–5)</label>
-                  <input type="number" min="1" max="5" value={quality} onChange={(e) => setQuality(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600">Quantity (1–5)</label>
-                  <input type="number" min="1" max="5" value={quantity} onChange={(e) => setQuantity(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600">Menu (1–5)</label>
-                  <input type="number" min="1" max="5" value={menuRating} onChange={(e) => setMenuRating(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
-                </div>
-              </div>
-              <button type="submit" className="mt-4 w-full rounded-lg bg-brand-600 py-2 text-sm font-semibold text-white hover:bg-brand-700">
-                Submit Anonymous Rating
-              </button>
-            </form>
-          )}
-
-          {user?.role === 'manager' && (
-            <form onSubmit={publishAnnouncement} className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-              <h2 className="mb-3 text-base font-semibold text-slate-900">Publish New Announcement</h2>
-              <div className="space-y-3">
-                <input
-                  type="text"
-                  required
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Announcement title"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-                <textarea
-                  rows={3}
-                  required
-                  value={msgText}
-                  onChange={(e) => setMsgText(e.target.value)}
-                  placeholder="Message to students and staff..."
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-                <select value={priority} onChange={(e) => setPriority(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-                  <option value="normal">Normal Priority</option>
-                  <option value="important">Important</option>
-                  <option value="urgent">Urgent</option>
-                </select>
-                <button type="submit" className="w-full rounded-lg bg-slate-900 py-2 text-sm font-semibold text-white hover:bg-slate-800">
-                  Publish Announcement
-                </button>
-              </div>
-            </form>
-          )}
-        </div>
+        {user.role !== 'kitchen' && <div className="space-y-5">{user.role === 'manager' && <PostNotice onPosted={reload} />}<RateMeal /></div>}
       </div>
-    </div>
+    </>
   );
 }

@@ -1,175 +1,134 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, ChefHat, Clock, Package } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { apiRequest } from '../api/client';
+import useApi from '../lib/useApi';
+import Thali from '../components/Thali';
+import { ErrorNote, Loading, PageHeader, Status, useToast } from '../components/ui';
+import { SESSIONS, longDate, mealNow } from '../lib/format';
 
-export default function KitchenDashboardPage() {
-  const [data, setData] = useState(null);
-  const [actualInputs, setActualInputs] = useState({});
-  const [message, setMessage] = useState('');
-  const [error, setError] = useState('');
+const NEXT = { approved: ['in_progress', 'Start cooking'], in_progress: ['completed', 'Mark ready to serve'] };
 
-  const load = () => {
-    apiRequest('/api/kitchen/dashboard')
-      .then(setData)
-      .catch((e) => setError(e.message));
-  };
+function Meal({ s, date, reload }) {
+  const toast = useToast();
+  const [ticked, setTicked] = useState({});
+  const [qty, setQty] = useState('');
+  const [busy, setBusy] = useState(false);
+  const next = NEXT[s.status];
 
-  useEffect(() => {
-    load();
-  }, []);
-
-  const updateStatus = async (sessionCode, status) => {
-    setMessage('');
-    setError('');
+  const send = async (path, body, message) => {
+    setBusy(true);
     try {
-      await apiRequest('/api/kitchen/status', {
-        method: 'POST',
-        body: JSON.stringify({ meal_date: data.date, session_code: sessionCode, status }),
-      });
-      setMessage(`${sessionCode.toUpperCase()} marked as ${status.replace('_', ' ')}.`);
-      load();
-    } catch (err) {
-      setError(err.message);
+      await apiRequest(path, { method: 'POST', body: JSON.stringify({ meal_date: date, session_code: s.session_code, ...body }) });
+      toast(message);
+      await reload();
+      return true;
+    } catch (e) {
+      toast(e.message, 'bad');
+      return false;
+    } finally {
+      setBusy(false);
     }
   };
-
-  const logActual = async (sessionCode) => {
-    const qty = Number(actualInputs[sessionCode]);
-    if (!Number.isFinite(qty) || qty < 0) {
-      setError('Enter a valid prepared quantity.');
-      return;
-    }
-    setMessage('');
-    setError('');
-    try {
-      await apiRequest('/api/kitchen/actual-prepared', {
-        method: 'POST',
-        body: JSON.stringify({ meal_date: data.date, session_code: sessionCode, actual_prepared_qty: qty }),
-      });
-      setMessage(`Logged actual prepared quantity (${qty}) for ${sessionCode}.`);
-      load();
-    } catch (err) {
-      setError(err.message);
-    }
+  const log = async (e) => {
+    e.preventDefault();
+    if (await send('/api/kitchen/actual-prepared', { actual_prepared_qty: Number(qty) }, `Logged ${qty} plates for ${s.session_code}`)) setQty('');
   };
 
-  if (!data) {
-    return <div className="py-12 text-center text-sm text-slate-500">Loading kitchen display...</div>;
-  }
+  if (s.status === 'awaiting_approval')
+    return (
+      <div className="rounded-[2rem] bg-white p-6 sm:p-10">
+        <div className="grid items-center gap-8 md:grid-cols-[1fr_18rem]">
+          <div>
+            <Status value={s.status} />
+            <h2 className="display mt-4 text-4xl sm:text-5xl">No number for {s.session_code} yet</h2>
+            <p className="mt-3 max-w-md text-lg text-ink-soft">It appears here as soon as the mess manager approves the forecast. This page checks every 30 seconds.</p>
+            {s.menu_items.length > 0 && <p className="mt-5 text-lg"><b>On the menu:</b> {s.menu_items.join(', ')}</p>}
+          </div>
+          <Thali items={s.menu_items.length ? s.menu_items : ['Rice']} empty={!s.menu_items.length} className="mx-auto w-64" />
+        </div>
+      </div>
+    );
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Kitchen Preparation Dashboard</h1>
-          <p className="text-sm text-slate-500">High-visibility serving targets &amp; ingredient checklist for {data.date}</p>
-        </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-900 px-3 py-1 text-xs font-semibold text-white">
-          <ChefHat className="h-3.5 w-3.5" /> Kitchen Operations View
-        </span>
-      </div>
-
-      {message && <div className="rounded-lg border border-brand-200 bg-brand-50 p-3 text-sm font-medium text-brand-800">{message}</div>}
-      {error && <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        {data.sessions.map((s) => (
-          <div key={s.session_code} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-              <div>
-                <h2 className="text-2xl font-extrabold text-slate-900">{s.meal_name}</h2>
-                <p className="text-xs text-slate-500">{s.menu_items.join(' • ') || 'Menu not published'}</p>
-              </div>
-              <span
-                className={`rounded-full px-3 py-1 text-xs font-bold uppercase ${
-                  s.status === 'completed'
-                    ? 'bg-brand-100 text-brand-800'
-                    : s.status === 'in_progress'
-                    ? 'bg-blue-100 text-blue-800'
-                    : s.status === 'approved'
-                    ? 'bg-amber-100 text-amber-800'
-                    : 'bg-slate-100 text-slate-600'
-                }`}
-              >
-                {s.status.replace('_', ' ')}
-              </span>
-            </div>
-
-            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div className="rounded-xl bg-brand-50 p-3 text-center">
-                <div className="text-[11px] font-semibold uppercase text-brand-700">Prep Target</div>
-                <div className="mt-1 text-3xl font-black text-brand-800">{s.recommended_preparation}</div>
-                <div className="text-[11px] text-brand-700">+{s.buffer_quantity} buffer</div>
-              </div>
-              <div className="rounded-xl bg-slate-50 p-3 text-center">
-                <div className="text-[11px] font-semibold uppercase text-slate-500">Total Expected</div>
-                <div className="mt-1 text-3xl font-black text-slate-900">{s.total_expected_demand}</div>
-              </div>
-              <div className="rounded-xl bg-slate-50 p-3 text-center">
-                <div className="text-[11px] font-semibold uppercase text-slate-500">On-Site</div>
-                <div className="mt-1 text-3xl font-black text-slate-900">{s.expected_onsite}</div>
-              </div>
-              <div className="rounded-xl bg-slate-50 p-3 text-center">
-                <div className="text-[11px] font-semibold uppercase text-slate-500">Takeaway</div>
-                <div className="mt-1 text-3xl font-black text-blue-700">{s.expected_takeaway}</div>
-              </div>
-            </div>
-
-            {s.ingredients_required.length > 0 && (
-              <div className="mt-4 rounded-xl border border-slate-100 bg-slate-50/70 p-3.5">
-                <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase text-slate-600">
-                  <Package className="h-3.5 w-3.5" /> Required Ingredients (for {s.recommended_preparation} servings)
-                </div>
-                <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-slate-700">
-                  {s.ingredients_required.map((ing) => (
-                    <div key={ing.name} className="flex justify-between">
-                      <span>{ing.name}</span>
-                      <span className="font-semibold">{ing.required_qty} {ing.unit}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
-              <div className="flex gap-2">
-                <button
-                  disabled={s.status === 'awaiting_approval'}
-                  onClick={() => updateStatus(s.session_code, 'in_progress')}
-                  className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-40"
-                >
-                  <Clock className="h-3.5 w-3.5" /> Start Cooking
-                </button>
-                <button
-                  disabled={s.status === 'awaiting_approval'}
-                  onClick={() => updateStatus(s.session_code, 'completed')}
-                  className="inline-flex items-center gap-1 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-40"
-                >
-                  <CheckCircle2 className="h-3.5 w-3.5" /> Mark Ready
-                </button>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <input
-                  type="number"
-                  min={0}
-                  placeholder={s.actual_prepared_qty !== null ? `Logged: ${s.actual_prepared_qty}` : 'Actual qty'}
-                  value={actualInputs[s.session_code] ?? ''}
-                  onChange={(e) => setActualInputs({ ...actualInputs, [s.session_code]: e.target.value })}
-                  className="w-28 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
-                />
-                <button
-                  disabled={s.status === 'awaiting_approval'}
-                  onClick={() => logActual(s.session_code)}
-                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
-                >
-                  Log Prepared
-                </button>
-              </div>
-            </div>
+    <div className="grid gap-5 xl:grid-cols-[1.35fr_1fr]">
+      <section className="flex flex-col rounded-[2rem] bg-ink p-6 text-white sm:p-9">
+        <div className="flex flex-wrap items-center gap-3"><h2 className="text-3xl font-bold">{s.meal_name}</h2><Status value={s.status} /></div>
+        <div className="flex flex-1 items-center justify-between gap-6 py-6">
+          <div>
+            <div className="figure text-[9rem] text-turmeric-400 sm:text-[13rem]">{s.recommended_preparation}</div>
+            <div className="mt-3 text-2xl font-bold">plates to cook</div>
+            <p className="mt-1 text-lg text-white/75">{s.expected_onsite} eating here, {s.expected_takeaway} takeaway, {s.buffer_quantity} spare</p>
           </div>
-        ))}
+          {s.menu_items.length > 0 && <Thali items={s.menu_items} className="hidden w-56 shrink-0 sm:block 2xl:w-72" />}
+        </div>
+        {next ? (
+          <button disabled={busy} onClick={() => send('/api/kitchen/status', { status: next[0] }, `${s.meal_name}: ${next[0] === 'completed' ? 'ready to serve' : 'cooking'}`)} className="btn-sun min-h-[68px] w-full text-2xl">{next[1]}</button>
+        ) : (
+          <div className="flex min-h-[68px] items-center justify-center gap-3 rounded-xl bg-white/10 text-xl font-semibold"><Check className="h-6 w-6" />Ready to serve
+            <button disabled={busy} onClick={() => send('/api/kitchen/status', { status: 'in_progress' }, `${s.meal_name}: back to cooking`)} className="ml-2 text-base font-medium underline underline-offset-4">Undo</button>
+          </div>
+        )}
+      </section>
+
+      <div className="space-y-5">
+        <section className="panel">
+          <h2 className="panel-title">Pull from the store</h2>
+          {s.ingredients_required.length === 0 ? <p className="mt-3 text-ink-soft">No recipe is linked to this meal.</p> : (
+            <ul className="mt-3">
+              {s.ingredients_required.map((i) => (
+                <li key={i.name}>
+                  <label className="flex min-h-[48px] cursor-pointer items-center gap-3 rounded-xl px-2 text-lg hover:bg-steel-100 focus-within:bg-steel-100">
+                    <input type="checkbox" className="peer sr-only" checked={!!ticked[i.name]} onChange={(e) => setTicked({ ...ticked, [i.name]: e.target.checked })} />
+                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-transparent ring-2 ring-inset ring-steel-300 peer-checked:bg-replied peer-checked:text-white peer-checked:ring-replied peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-spare"><Check className="h-5 w-5" strokeWidth={3.5} /></span>
+                    <span className="peer-checked:text-steel-500 peer-checked:line-through">{i.name}</span>
+                    <b className="ml-auto whitespace-nowrap">{i.required_qty} {i.unit}</b>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <form onSubmit={log} className="panel">
+          <label htmlFor={`qty-${s.session_code}`} className="panel-title block">How many did you make?</label>
+          <p className="mt-1 text-ink-soft">{s.actual_prepared_qty === null ? 'Nothing logged yet.' : `Last logged: ${s.actual_prepared_qty} plates.`}</p>
+          <div className="mt-3 flex gap-2">
+            <input id={`qty-${s.session_code}`} type="number" inputMode="numeric" min="0" required value={qty} onChange={(e) => setQty(e.target.value)} placeholder={String(s.recommended_preparation)} className="input text-xl font-bold" />
+            <button disabled={busy} className="btn-primary px-6">Log plates</button>
+          </div>
+        </form>
       </div>
     </div>
+  );
+}
+
+export default function KitchenDashboardPage() {
+  const { data, error, reload } = useApi('/api/kitchen/dashboard');
+  const [meal, setMeal] = useState(mealNow);
+  useEffect(() => {
+    const t = setInterval(() => document.visibilityState === 'visible' && reload(), 30000);
+    return () => clearInterval(t);
+  }, [reload]);
+
+  if (error && !data) return <ErrorNote onRetry={reload}>{error}</ErrorNote>;
+  if (!data) return <Loading blocks={['h-14 max-w-md', 'h-16', 'h-[520px]']} />;
+  const s = data.sessions.find((x) => x.session_code === meal);
+
+  return (
+    <>
+      <PageHeader title="Kitchen">{longDate(data.date)}</PageHeader>
+      <div role="tablist" aria-label="Meal" className="mb-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {SESSIONS.map((code) => {
+          const x = data.sessions.find((q) => q.session_code === code);
+          const on = code === meal;
+          return (
+            <button key={code} role="tab" aria-selected={on} onClick={() => setMeal(code)} className={`flex min-h-[64px] items-center justify-between gap-2 rounded-2xl px-4 text-left transition-colors ${on ? 'bg-turmeric-400' : 'bg-white hover:bg-turmeric-100'}`}>
+              <span className="text-lg font-bold">{x.meal_name}</span>
+              <span className={x.status === 'awaiting_approval' ? 'text-sm' : 'figure text-3xl'}>{x.status === 'awaiting_approval' ? 'Waiting' : x.status === 'completed' ? <Check className="h-6 w-6" strokeWidth={3} aria-label="Ready" /> : x.recommended_preparation}</span>
+            </button>
+          );
+        })}
+      </div>
+      <Meal key={meal} s={s} date={data.date} reload={reload} />
+    </>
   );
 }

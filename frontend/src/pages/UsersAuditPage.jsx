@@ -1,143 +1,77 @@
 import { useEffect, useState } from 'react';
-import { ShieldCheck, Users } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { apiRequest } from '../api/client';
+import { useAuth } from '../context/AuthContext';
+import useApi from '../lib/useApi';
+import { ErrorNote, Loading, PageHeader, useToast } from '../components/ui';
+import { cap, stamp } from '../lib/format';
+
+const ROLES = { student: 'Student', kitchen: 'Kitchen staff', manager: 'Mess manager' };
+const readable = (a) => cap(a.toLowerCase().replace(/_/g, ' ')).replace(/\bml\b/, 'ML');
 
 export default function UsersAuditPage() {
-  const [users, setUsers] = useState([]);
-  const [logs, setLogs] = useState([]);
-  const [pop, setPop] = useState('128');
-  const [message, setMessage] = useState('');
-  const [error, setError] = useState('');
+  const { user: me } = useAuth();
+  const users = useApi('/api/auth/users');
+  const logs = useApi('/api/manager/audit-logs');
+  const pop = useApi('/api/manager/population');
+  const [count, setCount] = useState('');
+  const [q, setQ] = useState('');
+  const toast = useToast();
+  useEffect(() => { if (pop.data?.[0]) setCount(String(pop.data[0].total_students)); }, [pop.data]);
 
-  const load = () => {
-    apiRequest('/api/auth/users').then(setUsers).catch((e) => setError(e.message));
-    apiRequest('/api/manager/audit-logs').then(setLogs).catch(() => {});
-    apiRequest('/api/manager/population')
-      .then((res) => {
-        if (res.length > 0) setPop(String(res[0].total_students));
-      })
-      .catch(() => {});
-  };
-
-  useEffect(() => {
-    load();
-  }, []);
-
-  const updatePopulation = async (e) => {
+  const saveCount = async (e) => {
     e.preventDefault();
-    setMessage('');
-    setError('');
     try {
-      await apiRequest('/api/manager/population', {
-        method: 'POST',
-        body: JSON.stringify({ total_students: Number(pop), notes: 'Updated from Admin console' }),
-      });
-      setMessage(`Eligible hostel population updated to ${pop}.`);
-    } catch (err) {
-      setError(err.message);
-    }
+      await apiRequest('/api/manager/population', { method: 'POST', body: JSON.stringify({ total_students: Number(count), notes: 'Updated from Accounts page' }) });
+      toast(`Forecasts will now use ${count} students`);
+      pop.reload(); logs.reload();
+    } catch (err) { toast(err.message, 'bad'); }
+  };
+  const setRole = async (u, role) => {
+    try {
+      await apiRequest(`/api/auth/users/${u.id}`, { method: 'PATCH', body: JSON.stringify({ role }) });
+      toast(`${u.full_name} is now ${ROLES[role].toLowerCase()}`);
+    } catch (err) { toast(err.message, 'bad'); }
+    users.reload(); logs.reload();
   };
 
-  const changeRole = async (id, role) => {
-    try {
-      await apiRequest(`/api/auth/users/${id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ role }),
-      });
-      setMessage('User role updated.');
-      load();
-    } catch (err) {
-      setError(err.message);
-    }
-  };
+  if (users.error && !users.data) return <ErrorNote onRetry={users.reload}>{users.error}</ErrorNote>;
+  if (!users.data) return <Loading />;
+  const shown = users.data.filter((u) => `${u.full_name} ${u.email} ${u.hostel_block}`.toLowerCase().includes(q.toLowerCase()));
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Administration &amp; Security Audit</h1>
-        <p className="text-sm text-slate-500">Manage eligible hostel population, user roles, and security audit logs.</p>
-      </div>
-
-      {message && <div className="rounded-lg border border-brand-200 bg-brand-50 p-3 text-sm text-brand-800">{message}</div>}
-      {error && <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
-
-      <form onSubmit={updatePopulation} className="flex flex-wrap items-end gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div>
-          <label className="block text-xs font-medium text-slate-600">Eligible Hostel Population</label>
-          <input type="number" min="10" value={pop} onChange={(e) => setPop(e.target.value)} className="mt-1 w-48 rounded-lg border border-slate-300 px-3 py-2 text-sm" />
-        </div>
-        <button type="submit" className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">
-          Update Population
-        </button>
+    <>
+      <PageHeader title="Accounts">Who can sign in, what they can do, and a record of every change.</PageHeader>
+      <form onSubmit={saveCount} className="mb-5 flex flex-wrap items-center justify-between gap-5 rounded-panel bg-turmeric-400 p-5 sm:p-6">
+        <div><label htmlFor="count" className="text-xl font-bold">Students in the hostel</label><p>Every forecast is worked out from this number.</p></div>
+        <div className="flex gap-2"><input id="count" type="number" min="10" max="10000" required value={count} onChange={(e) => setCount(e.target.value)} className="input !w-32 !bg-white text-xl font-bold" /><button disabled={String(pop.data?.[0]?.total_students) === count} className="btn-primary">Save</button></div>
       </form>
 
-      <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="mb-3 flex items-center gap-2 text-base font-semibold text-slate-900">
-          <Users className="h-4 w-4 text-brand-600" /> Registered Accounts
-        </h2>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-slate-200 text-xs uppercase text-slate-500">
-                <th className="py-2">Name</th>
-                <th className="py-2">Email</th>
-                <th className="py-2">Block</th>
-                <th className="py-2">Role</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {users.map((u) => (
-                <tr key={u.id}>
-                  <td className="py-2.5 font-medium">{u.full_name}</td>
-                  <td className="py-2.5 text-slate-600">{u.email}</td>
-                  <td className="py-2.5 text-slate-500">{u.hostel_block}</td>
-                  <td className="py-2.5">
-                    <select
-                      value={u.role}
-                      onChange={(e) => changeRole(u.id, e.target.value)}
-                      className="rounded border border-slate-300 px-2 py-1 text-xs font-semibold"
-                    >
-                      <option value="student">student</option>
-                      <option value="kitchen">kitchen</option>
-                      <option value="manager">manager</option>
-                    </select>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <section className="panel mb-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="panel-title">{users.data.length} people</h2>
+          <div className="relative w-full sm:w-72"><Search className="pointer-events-none absolute left-3.5 top-3.5 h-[18px] w-[18px] text-steel-500" /><input type="search" aria-label="Find someone" placeholder="Find by name, email or block" value={q} onChange={(e) => setQ(e.target.value)} className="input !pl-10" /></div>
         </div>
-      </div>
+        <ul className="divide-y divide-steel-200">
+          {shown.map((u) => (
+            <li key={u.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-steel-100 text-lg font-bold">{u.full_name.charAt(0)}</span>
+              <div className="min-w-[11rem] flex-1"><div className="font-semibold">{u.full_name}{u.id === me.id && <span className="font-normal text-ink-soft"> (you)</span>}</div><div className="truncate text-sm text-ink-soft">{u.email}{u.hostel_block ? `, ${u.hostel_block}` : ''}</div></div>
+              <select aria-label={`Role for ${u.full_name}`} value={u.role} disabled={u.id === me.id} title={u.id === me.id ? 'You can’t change your own role' : undefined} onChange={(e) => setRole(u, e.target.value)} className="input !w-full sm:!w-[10.5rem] disabled:opacity-60">{Object.entries(ROLES).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+            </li>
+          ))}
+          {!shown.length && <li className="py-8 text-center text-ink-soft">Nobody matches “{q}”.</li>}
+        </ul>
+      </section>
 
-      <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="mb-3 flex items-center gap-2 text-base font-semibold text-slate-900">
-          <ShieldCheck className="h-4 w-4 text-brand-600" /> Recent Security Audit Logs
-        </h2>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-slate-200 uppercase text-slate-500">
-                <th className="py-2">Timestamp</th>
-                <th className="py-2">Role</th>
-                <th className="py-2">Action</th>
-                <th className="py-2">Resource</th>
-                <th className="py-2">Details</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {logs.slice(0, 20).map((l) => (
-                <tr key={l.id}>
-                  <td className="py-2 text-slate-500">{new Date(l.created_at).toLocaleString()}</td>
-                  <td className="py-2 font-semibold uppercase">{l.actor_role}</td>
-                  <td className="py-2 font-mono">{l.action}</td>
-                  <td className="py-2">{l.resource}</td>
-                  <td className="py-2 text-slate-600">{l.details}</td>
-                </tr>
-              ))}
-            </tbody>
+      <section className="panel">
+        <h2 className="panel-title">Recent activity</h2>
+        <div className="mt-3 overflow-x-auto">
+          <table className="tbl"><thead><tr><th>When</th><th>Who</th><th>What</th><th>Details</th></tr></thead>
+            <tbody>{logs.data?.slice(0, 20).map((l) => <tr key={l.id}><td className="whitespace-nowrap text-ink-soft">{stamp(l.created_at)}</td><td>{ROLES[l.actor_role] || cap(l.actor_role)}</td><td className="whitespace-nowrap font-semibold">{readable(l.action)}</td><td className="min-w-[14rem] text-ink-soft">{l.details}</td></tr>)}</tbody>
           </table>
         </div>
-      </div>
-    </div>
+      </section>
+    </>
   );
 }
